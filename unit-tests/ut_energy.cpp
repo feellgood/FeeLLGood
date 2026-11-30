@@ -243,4 +243,59 @@ BOOST_AUTO_TEST_CASE(DMIBulkEnergy, *boost::unit_test::tolerance(UT_TOL))
 	BOOST_TEST(dens.sum() == val_to_test);
     }
 
+/** test of the interfacial DMI energy: math expression of the density, and consistency with the
+ * field: the energy is a quadratic form of the nodal magnetization, hence (Euler)
+ * sum_i u_i.dE/du_i = 2E, and since BE = -1/Js dE/du, E = -Js/2 sum_i u_i.BE_i
+ * */
+BOOST_AUTO_TEST_CASE(DMIInterfEnergy)
+    {
+    using namespace Nodes;
+    const int nbNod = 4;
+    std::vector<Nodes::Node> node;
+    dummyNodes<nbNod>(node);
+
+    unsigned sd = my_seed();
+    std::mt19937 gen(sd);
+    std::uniform_real_distribution<> distrib(0.0, 1.0);
+
+    for (int i = 0; i < nbNod; i++)
+        { node[i].d[NEXT].u = rand_vec3d(M_PI * distrib(gen), 2 * M_PI * distrib(gen)); }
+
+    // carefull with indices (starting from 1)
+    Tetra::Tet t(node, 0, {1, 2, 3, 4});
+    Tetra::prm param;
+    param.DMI_interf = distrib(gen);
+    const double Js = distrib(gen);
+
+    Eigen::Matrix<double,DIM,Tetra::NPI> u;
+    Eigen::Matrix<double,DIM,Tetra::NPI> dudx;
+    Eigen::Matrix<double,DIM,Tetra::NPI> dudy;
+    Eigen::Matrix<double,DIM,Tetra::NPI> dudz;
+    t.interpolation(Nodes::get_u<NEXT>, u, dudx, dudy, dudz);
+    // begin code to test
+    double val_to_test = t.DMIInterfEnergy(param, u, dudx, dudy);
+    // end code to test
+
+    // the terms of the density cancel each other: rounding errors are compared to the sum of
+    // their absolute values
+    double E_ref = 0, E_scale = 0;
+    for (int npi = 0; npi < Tetra::NPI; npi++)
+        {
+        const double c = param.DMI_interf*t.weight[npi];
+        E_ref += c*(u(0,npi)*dudx(2,npi) + u(1,npi)*dudy(2,npi)
+                    - u(2,npi)*(dudx(0,npi) + dudy(1,npi)));
+        E_scale += c*(fabs(u(0,npi)*dudx(2,npi)) + fabs(u(1,npi)*dudy(2,npi))
+                      + fabs(u(2,npi)*(dudx(0,npi) + dudy(1,npi))));
+        }
+    BOOST_TEST(fabs(val_to_test - E_ref) <= 100*UT_TOL*E_scale);
+
+    Eigen::Matrix<double,DIM,Tetra::N> BE;
+    BE.setZero();
+    t.DMI_interf_BE(param.DMI_interf/Js, u, dudx, dudy, BE);
+    double uBE = 0;
+    for (int i = 0; i < Tetra::N; i++)
+        { uBE += node[i].d[NEXT].u.dot(BE.col(i)); }
+    BOOST_TEST(fabs(val_to_test + 0.5*Js*uBE) <= 100*UT_TOL*E_scale);
+    }
+
 BOOST_AUTO_TEST_SUITE_END()

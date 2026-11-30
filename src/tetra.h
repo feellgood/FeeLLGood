@@ -90,6 +90,7 @@ struct prm
     double alpha_LLG;    /**< \f$ \alpha \f$ damping parameter, dimensionless */
     double A;            /**< exchange constant stiffness in [Joule per meter] = kg m^1 s^-2 */
     double DMI;          /**< DMI bulk in J m^-2 */
+    double DMI_interf;   /**< interfacial DMI in J m^-2, interface normal along z */
     double Ms;           /**< Magnetization at saturation in [Ms] = A m^-1 if Ms<=0 the
                            the region is non magnetic */
     double K;            /**< uniaxial anisotropy constant */
@@ -275,6 +276,18 @@ public:
 			         //Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdz,
 			         Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,N>> BE) const;
 
+    /** computes off diagonal interfacial DMI contributions and add them to matrix AE,
+     * Dbis is 2 DMI_interf/(mu0 Ms) */
+    void DMI_interf_OffDiag(timing const &prm_t, const double Dbis,
+                            Eigen::Ref<Eigen::Matrix<double,3*N,3*N>> AE) const;
+
+    /** add interfacial DMI contribution to BE, cst is DMI_interf/(mu0 Ms) */
+    void DMI_interf_BE(const double cst,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdx,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdy,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,N>> BE) const;
+
     /** add drift contribution due to eventual recentering to vectors BE, Vdrift is the drift
      * velocity in reduced time (physical velocity divided by gamma0), alpha is the damping at the
      * Gauss points */
@@ -297,6 +310,15 @@ public:
     Eigen::Matrix<double,NPI,1> calc_uH_DMI_bulk(const double Dbis,
                                                  Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
                                                  Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_U) const;
+
+    /**
+    interfacial DMI contribution to dot(u,Heff):
+    return Dbis*(u_z div(u) - u.grad(u_z)), with in-plane (x,y) derivatives only
+    */
+    Eigen::Matrix<double,NPI,1> calc_uH_DMI_interf(const double Dbis,
+                                                   Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
+                                                   Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdx,
+                                                   Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdy) const;
 
     /** append(+=) H_aniso for uniaxial anisotropy contribution, returns contribution to uHeff (used
      * to compute the stabilizing effective damping) */
@@ -340,6 +362,12 @@ public:
 	double DMIBulkEnergy(const Tetra::prm &param,
 	                     Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u,
                          Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_u) const;
+
+    /** interfacial DMI energy of the tetrahedron */
+    double DMIInterfEnergy(const Tetra::prm &param,
+                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u,
+                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudx,
+                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudy) const;
 
     /** uniaxial anisotropy energy of the tetrahedron */
     double uniaxialAnisotropyEnergy(const Tetra::prm &param,

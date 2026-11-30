@@ -299,6 +299,7 @@ void Settings::toYaml()
         std::cout << "    " << it->regName << ":\n";
         std::cout << "      Ae: " << it->A << "\n";
         std::cout << "      DMI_bulk: " << it->DMI << "\n";
+        std::cout << "      DMI_interfacial: " << it->DMI_interf << "\n";
         std::cout << "      Ms: " << it->Ms << "\n";
         std::cout << "      K: " << it->K << "\n";
         if (it->K != 0)
@@ -550,6 +551,7 @@ void Settings::read(YAML::Node yaml)
 
                 assign(p.A, volume["Ae"]);
                 assign(p.DMI, volume["DMI_bulk"]);
+                assign(p.DMI_interf, volume["DMI_interfacial"]);
                 if (assign(p.Ms, volume["Ms"]))
                     { has_Ms = true; }
                 double Js;

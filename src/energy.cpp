@@ -30,6 +30,8 @@ void Fem::energy(const double t, Settings &settings)
                           {
                           rot_u = te.rot_U(dudx, dudy, dudz);
                           E[DMI_BULK] += te.DMIBulkEnergy(param, u, rot_u); }
+                      if (param.DMI_interf != 0.0)
+                          { E[DMI_INTERFACIAL] += te.DMIInterfEnergy(param, u, dudx, dudy); }
                       E[DEMAG] += te.demagEnergy(param, dudx, dudy, dudz, phi);
 
                       if (param.K != 0.0)
