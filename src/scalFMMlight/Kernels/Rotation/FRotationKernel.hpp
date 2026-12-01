@@ -14,15 +14,6 @@ template<int N> struct NumberOfValuesInDlmk
 template<> struct NumberOfValuesInDlmk<0>
     { enum {Value = 1}; };
 
-/** copy all value from one vector to the other */
-template <class TypeClass>
-    inline void copyall(TypeClass* dest, const TypeClass* source, int nbElements)
-        { for(; 0 < nbElements ; --nbElements) { (*dest++) = (*source++); } }
-
-/** component to component addition */
-template <class FReal>
-    inline void addall(FReal* dest, const FReal* source,const int nbElements)
-        {std::transform(dest, dest+nbElements, source, dest, std::plus<FReal>{});}
 /**
 * @author Berenger Bramas (berenger.bramas@inria.fr)
 * @class FRotationKernel
@@ -40,6 +31,15 @@ class FRotationKernel
 
     /** Size of the data array computed using a suite relation */
     static const int SizeArray = ((P+2)*(P+1))/2;
+
+    /** copy all value from one vector to the other */
+    void copyall(std::complex<FReal>* dest, const std::complex<FReal>* source, int nbElements)
+        { for(; 0 < nbElements ; --nbElements) { (*dest++) = (*source++); } }
+
+    /** component to component addition */
+    void addall(std::array<std::complex<FReal>,SizeArray> & dest,
+                std::array<std::complex<FReal>,SizeArray> const & source) const
+        { for(int i=0;i<SizeArray;i++) dest[i] += source[i]; }
 
     // Object attributes
     /** the box width at leaf level */
@@ -740,41 +740,44 @@ class FRotationKernel
     /** This function use a d_lmk vector to rotate the vec multipole or local vector.
       * The result is copied in vec.
       * Please see the structure of dlmk to understand this function.
-      * Warning vec std::complex<FReal> array is cast into a FReal array
       */
-    static void RotationYWithDlmk(std::complex<FReal> vec[], const FReal* dlmkCoef)
+    static void RotationYWithDlmk(std::array<std::complex<FReal>,SizeArray> &vec, const FReal* dlmkCoef)
         {
-        FReal originalVec[2*SizeArray];
-        copyall((std::complex<FReal>*)originalVec,vec,SizeArray);
+        std::array<std::complex<FReal>,SizeArray> originalVec = vec; //copy
         // index_lm == atLm(l,m) but progress iteratively to write the result
         int index_lm = 0;
-        for(int l = 0 ; l <= P ; ++l){
-            const FReal*const originalVecAtL0 = originalVec + (index_lm * 2);
-            for(int m = 0 ; m <= l ; ++m, ++index_lm ){
-                FReal res_lkm_real = 0.0;
-                FReal res_lkm_imag = 0.0;
+        for(int l = 0 ; l <= P ; ++l)
+            {
+            std::complex<FReal>* const originalVecAtL0 = originalVec.data() + index_lm;
+            for(int m = 0 ; m <= l ; ++m, ++index_lm )
+                {
+                std::complex<FReal> res_lkm(0.0,0.0);
                 // To read all "m" value for current "l"
-                const FReal* iterOrignalVec = originalVecAtL0;
-                { // for k == 0
+                std::complex<FReal>* iterOriginalVec = originalVecAtL0;
+                    { // for k == 0
                     // same coef for real and imaginary
-                    res_lkm_real += (*dlmkCoef) * (*iterOrignalVec++);
-                    res_lkm_imag += (*dlmkCoef++) * (*iterOrignalVec++);
-                }
-                for(int k = 1 ; k <= l ; ++k){
-                    // coef contains first real value
-                    res_lkm_real += (*dlmkCoef++) * (*iterOrignalVec++);
-                    // then imaginary
-                    res_lkm_imag += (*dlmkCoef++) * (*iterOrignalVec++);
-                }
+                    const FReal re = (*dlmkCoef)*iterOriginalVec->real();
+                    const FReal im = (*dlmkCoef++)*iterOriginalVec->imag();
+                    res_lkm += std::complex<FReal>(re,im);
+                    iterOriginalVec++;
+                    }
+                for(int k = 1 ; k <= l ; ++k)
+                    {
+                    // coef contains first real value then imaginary
+                    const FReal re = (*dlmkCoef++)*iterOriginalVec->real();
+                    const FReal im = (*dlmkCoef++)*iterOriginalVec->imag();
+                    res_lkm += std::complex<FReal>(re,im);
+                    iterOriginalVec++;
+                    }
                 // save the result
-                vec[index_lm] = std::complex<FReal> {res_lkm_real, res_lkm_imag};
+                vec[index_lm] = res_lkm;
+                }
             }
         }
-    }
 
     /** This function is computing dest[:] *= src[:] */
-    static void RotationZVectorsMul(std::complex<FReal>* dest, const std::complex<FReal>* src)
-        { std::transform(dest, dest+SizeArray, src, dest, std::multiplies<std::complex<FReal>>{}); }
+    static void RotationZVectorsMul(std::array<std::complex<FReal>,SizeArray> & dest, const std::complex<FReal>* src)
+        { for(int i=0;i<SizeArray;i++) dest[i] *= src[i]; }
 
     /** Return the position of a leaf from its tree coordinate
       * This is used only for the leaf
@@ -877,7 +880,7 @@ public:
       */
     void P2M(CellClass* const inPole, const ContainerClass* const inParticles)
         {
-        std::complex<FReal>* const w = inPole->getMultipole(); // w is the multipole moment
+        std::array<std::complex<FReal>,SizeArray> & w = inPole->getMultipole(); // w is the multipole moment
 
         // Copying the position is faster than using cell position
         const Eigen::Vector<FReal,Nodes::DIM> cellPosition = getLeafCenter(inPole->getCoordinate());
@@ -953,21 +956,21 @@ public:
         {
         // Get the translation coef for this level (same for all child)
         const auto & coef = M2MTranslationCoef[inLevel];
-        std::complex<FReal> source_w[SizeArray]; // buffer to copy the source w allocated once
+        std::array<std::complex<FReal>,SizeArray> source_w; // buffer to copy the source w allocated once
         // For all children
         for(int idxChild = 0 ; idxChild < 8 ; ++idxChild)
             {
             // if child exists
             if(inChildren[idxChild])
                 {
-                copyall(source_w, inChildren[idxChild]->getMultipole(), SizeArray); // Copy sources
+                source_w = inChildren[idxChild]->getMultipole(); // copy sources
 
                 // rotate it forward
                 RotationZVectorsMul(source_w,rotationExpMinusImPhi[idxChild]);
                 RotationYWithDlmk(source_w,DlmkCoefOTheta[idxChild]);
 
                 // Translate it
-                std::complex<FReal> target_w[SizeArray];
+                std::array<std::complex<FReal>,SizeArray> target_w;
                 int index_lm = 0;
                 for(int l = 0 ; l <= P ; ++l )
                     {
@@ -989,7 +992,7 @@ public:
                 RotationYWithDlmk(target_w,DlmkCoefOMinusTheta[idxChild]);
                 RotationZVectorsMul(target_w,rotationExpImPhi[idxChild]);
                 // Sum the result
-                addall( inPole->getMultipole(), target_w, SizeArray);
+                addall( inPole->getMultipole(), target_w);
                 }
             }
         }
@@ -998,7 +1001,7 @@ public:
     void M2L(CellClass* const inLocal, const CellClass* inInteractions[], const int neighborPositions[], const int inSize, const int inLevel)
         {
         // To copy the multipole data allocated once
-        std::complex<FReal> source_w[SizeArray];
+        std::array<std::complex<FReal>,SizeArray> source_w;
         // For all children
         for(int idxExistingNeigh = 0 ; idxExistingNeigh < inSize ; ++idxExistingNeigh)
             {
@@ -1006,14 +1009,14 @@ public:
             // if interaction exits
             const auto & coef = M2LTranslationCoef[inLevel][idxNeigh];
             // Copy multipole data into buffer
-            copyall(source_w, inInteractions[idxExistingNeigh]->getMultipole(), SizeArray);
+            source_w = inInteractions[idxExistingNeigh]->getMultipole(); //copy
 
             // Rotate
             RotationZVectorsMul(source_w,rotationM2LExpMinusImPhi[idxNeigh]);
             RotationYWithDlmk(source_w,DlmkCoefM2LOTheta[idxNeigh]);
 
             // Transfer to u
-            std::complex<FReal> target_u[SizeArray];
+            std::array<std::complex<FReal>,SizeArray> target_u;
             int index_lm = 0;
             for(int l = 0 ; l <= P ; ++l )
                 {
@@ -1037,7 +1040,7 @@ public:
             RotationYWithDlmk(target_u,DlmkCoefM2LMMinusTheta[idxNeigh]);
             RotationZVectorsMul(target_u,rotationM2LExpMinusImPhi[idxNeigh]);
             // Sum
-            addall(inLocal->getLocal(), target_u, SizeArray);
+            addall(inLocal->getLocal(), target_u);
             }
         }
 
@@ -1062,21 +1065,21 @@ public:
     void L2L(const CellClass* const inLocal, CellClass* *const inChildren, const int inLevel)
         {
         const auto & coef = L2LTranslationCoef[inLevel]; //Get the translation coef for this level (same for all child)
-        std::complex<FReal> source_u[SizeArray]; // To copy the source local allocated once
+        std::array<std::complex<FReal>,SizeArray> source_u; // To copy the source local allocated once
         // For all children
         for(int idxChild = 0 ; idxChild < 8 ; ++idxChild)
             {
             // if child exists
             if(inChildren[idxChild])
                 {
-                copyall(source_u, inLocal->getLocal(), SizeArray); // Copy the local data into the buffer
+                source_u = inLocal->getLocal(); // Copy the local data into the buffer
 
                 // Rotate
                 RotationZVectorsMul(source_u,rotationExpImPhi[idxChild]);
                 RotationYWithDlmk(source_u,DlmkCoefMTheta[idxChild]);
 
                 // Translate
-                std::complex<FReal> target_u[SizeArray];
+                std::array<std::complex<FReal>,SizeArray> target_u;
                 for(int l = 0 ; l <= P ; ++l )
                     {
                     for(int m = 0 ; m <= l ; ++m )
@@ -1095,7 +1098,7 @@ public:
                 // Rotate then sum in child
                 RotationYWithDlmk(target_u,DlmkCoefMMinusTheta[idxChild]);
                 RotationZVectorsMul(target_u,rotationExpMinusImPhi[idxChild]);
-                addall(inChildren[idxChild]->getLocal(), target_u, SizeArray);
+                addall(inChildren[idxChild]->getLocal(), target_u);
                 }
             }
         }
@@ -1114,7 +1117,7 @@ public:
     void L2P(const CellClass* const inLocal, ContainerClass* const inParticles)
         {
         // Take the local value from the cell
-        const std::complex<FReal>* const u = inLocal->getLocal();
+        std::array<std::complex<FReal>,SizeArray> const & u = inLocal->getLocal();
 
         // Copying the position is faster than using cell position
         const Eigen::Vector<FReal,Nodes::DIM> cellPosition = getLeafCenter(inLocal->getCoordinate());

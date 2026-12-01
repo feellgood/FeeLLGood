@@ -19,17 +19,14 @@ template <class FReal, int P>
 class FRotationCell
 {
 protected:
-    /** Size of multipole vector */
+    /** Size of multipole|local vector */
     static const int MultipoleSize = ((P+2)*(P+1))/2;
 
-    /** Size of local vector */
-    static const int LocalSize = ((P+2)*(P+1))/2;
-
     /** Multipole vector (static memory) for multipole extension */
-    std::complex<FReal> multipole_exp[MultipoleSize];
+    std::array<std::complex<FReal>, MultipoleSize> multipole_exp;
 
     /** Local vector (static memory) for local extension */
-    std::complex<FReal> local_exp[LocalSize];
+    std::array<std::complex<FReal>, MultipoleSize> local_exp;
 
     /** Morton index (need by most elements) */
     MortonIndex mortonIndex;
@@ -84,24 +81,20 @@ public:
     void setCoordinate(const int inX, const int inY, const int inZ) { this->ind = {inX,inY,inZ}; }
 
     /** Get Multipole array */
-    const std::complex<FReal>* getMultipole() const { return multipole_exp; }
+    std::array<std::complex<FReal>, MultipoleSize> & getMultipole() { return multipole_exp; }
+
+    const std::array<std::complex<FReal>, MultipoleSize> & getMultipole() const { return multipole_exp; }
 
     /** Get Local array */
-    const std::complex<FReal>* getLocal() const { return local_exp; }
+    std::array<std::complex<FReal>,MultipoleSize > & getLocal() { return local_exp; }
 
-    /** Get Multipole array */
-    std::complex<FReal>* getMultipole() { return multipole_exp; }
-
-    /** Get Local array */
-    std::complex<FReal>* getLocal() { return local_exp; }
+    const std::array<std::complex<FReal>,MultipoleSize > & getLocal() const { return local_exp; }
 
     /** Reset all values to zero */
     void resetToInitialState()
         {
-        for(int idx = 0 ; idx < MultipoleSize ; ++idx)
-            { multipole_exp[idx] = std::complex<FReal> {0.,0.}; }
-        for(int idx = 0 ; idx < LocalSize ; ++idx)
-            { local_exp[idx] = std::complex<FReal> {0.,0.}; }
+        std::fill_n(multipole_exp.begin(),MultipoleSize, std::complex<FReal>(0.0,0.0) );
+        std::fill_n(local_exp.begin(),MultipoleSize, std::complex<FReal>(0.0,0.0) );
         containsTargets = false;
         containsSources = false;
         }
