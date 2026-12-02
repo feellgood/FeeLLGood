@@ -25,8 +25,8 @@ protected:
     /** The number of particles in the container */
     FSize nbParticles;
 
-    /** 3 pointers to 3 arrays of FReal to store (X,Y,Z) positions */
-    FReal* positions[3];
+    /** vector of (X,Y,Z) positions */
+    std::vector<Eigen::Vector<FReal,Nodes::DIM>> positions;
 
     /** The attributes of the particles */
     FReal* attributes[NbAttributesPerParticle];
@@ -58,25 +58,22 @@ protected:
             {
             // allocate memory
             allocatedParticles = (std::max(DefaultNbParticles,FSize( FReal(nbParticles+1)*1.5 )) + DefaultNbParticles - 1) & ~(DefaultNbParticles-1);
+            positions.resize(allocatedParticles);
+
             // init with 0
-            const size_t allocatedBytes = sizeof(FReal)*(3 + NbAttributesPerParticle)*allocatedParticles;
+            const size_t allocatedBytes = sizeof(FReal)*NbAttributesPerParticle*allocatedParticles;
+
             FReal (*newData)[allocatedParticles] = reinterpret_cast<FReal (*)[allocatedParticles]>(FAlignedMemory::AllocateBytes<MemoryAlignement>(allocatedBytes));
             memset( newData, 0, allocatedBytes);
-            const char*const toDelete  = reinterpret_cast<const char*>(positions[0]);
+            const char*const toDelete  = reinterpret_cast<const char*> (attributes[0]);
             // copy memory, position components and attributes
             if (nbParticles != 0)
                 {
-                memcpy(newData[0], positions[0], sizeof newData[0]);
-                memcpy(newData[1], positions[1], sizeof newData[1]);
-                memcpy(newData[2], positions[2], sizeof newData[2]);
-                memcpy(newData[3], attributes[0], sizeof newData[3]);
-                memcpy(newData[4], attributes[1], sizeof newData[4]);
+                memcpy(newData[0], attributes[0], sizeof newData[0]);
+                memcpy(newData[1], attributes[1], sizeof newData[1]);
                 }
-            positions[0] = newData[0];
-            positions[1] = newData[1];
-            positions[2] = newData[2];
-            attributes[0] = newData[3];
-            attributes[1] = newData[4];
+            attributes[0] = newData[0];
+            attributes[1] = newData[1];
             // delete old
             FAlignedMemory::DeallocBytes<MemoryAlignement>(toDelete);
             }
@@ -85,10 +82,7 @@ protected:
 public:
     /** Basic contructor */
     FP2PParticleContainerIndexed() : nbParticles(0), allocatedParticles(0)
-        {
-        memset(positions, 0, sizeof(positions[0]) * 3);
-        memset(attributes, 0, sizeof(attributes[0]) * NbAttributesPerParticle);
-        }
+        { memset(attributes, 0, sizeof(attributes[0]) * NbAttributesPerParticle); }
     
     /** constructor copy is deleted */
     FP2PParticleContainerIndexed(FP2PParticleContainerIndexed&) = delete;
@@ -97,7 +91,8 @@ public:
     FP2PParticleContainerIndexed& operator=(const FP2PParticleContainerIndexed&) = delete;
 
     /** Destructor: dealloc the memory using first pointer */
-    ~FP2PParticleContainerIndexed() { FAlignedMemory::DeallocBytes<MemoryAlignement>(positions[0]); }
+    ~FP2PParticleContainerIndexed()
+        { FAlignedMemory::DeallocBytes<MemoryAlignement>(attributes[0]); }
 
     /**
    * @brief getNbParticles
@@ -107,15 +102,9 @@ public:
 
     /**
    * @brief getPositions
-   * @return a FReal*[3] to get access to the positions
+   * @return a reference to get access to the positions
    */
-    const FReal*const* getPositions() const { return positions; }
-
-    /**
-   * @brief getPositions
-   * @return get the position in write mode
-   */
-    FReal* const* getPositions() { return positions; }
+    std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & getPositions() const {return positions;}
 
     /** Push to fill both position and corresponding index, called by FSimpleLeaf
      * Should have a particle position, index and followed by attributes
@@ -126,9 +115,7 @@ public:
         increaseSizeIfNeeded();
 
         // insert particle data
-        positions[0][nbParticles] = inParticlePosition.x();
-        positions[1][nbParticles] = inParticlePosition.y();
-        positions[2][nbParticles] = inParticlePosition.z();
+        positions[nbParticles] = inParticlePosition;
         // insert attribute data
         addParticleValue<0>( nbParticles, args...);
         nbParticles += 1;

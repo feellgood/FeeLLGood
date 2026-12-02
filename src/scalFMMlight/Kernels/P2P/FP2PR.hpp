@@ -13,9 +13,8 @@ static void FullRemote(ContainerClass* const inTargets,
                        const FSize limitNeighbors)
     {
     const FSize nbParticlesTargets = inTargets->getNbParticles();
-    const FReal*const targetsX = inTargets->getPositions()[0];
-    const FReal*const targetsY = inTargets->getPositions()[1];
-    const FReal*const targetsZ = inTargets->getPositions()[2];
+    std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & targets = inTargets->getPositions();
+
     FReal*const targetsPotentials = inTargets->getPotentials();
 
     for(FSize idxNeighbors = 0 ; idxNeighbors < limitNeighbors ; ++idxNeighbors)
@@ -24,23 +23,17 @@ static void FullRemote(ContainerClass* const inTargets,
             {
             const FSize nbParticlesSources = inNeighbors[idxNeighbors]->getNbParticles();
             const FReal*const sourcesPhysicalValues = (const FReal*)inNeighbors[idxNeighbors]->getPhysicalValues();
-            const FReal*const sourcesX = (const FReal*)inNeighbors[idxNeighbors]->getPositions()[0];
-            const FReal*const sourcesY = (const FReal*)inNeighbors[idxNeighbors]->getPositions()[1];
-            const FReal*const sourcesZ = (const FReal*)inNeighbors[idxNeighbors]->getPositions()[2];
+            std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & sources = inNeighbors[idxNeighbors]->getPositions();
 
             for(FSize idxTarget = 0 ; idxTarget < nbParticlesTargets ; ++idxTarget)
                 {
-                const FReal tx = targetsX[idxTarget];
-                const FReal ty = targetsY[idxTarget];
-                const FReal tz = targetsZ[idxTarget];
+                const Eigen::Vector<FReal,Nodes::DIM> & target = targets[idxTarget];
                 FReal tpo(0.0);
 
                 for(FSize idxSource = 0 ; idxSource < nbParticlesSources ; ++idxSource)
                     {
-                    FReal dx = tx - sourcesX[idxSource];
-                    FReal dy = ty - sourcesY[idxSource];
-                    FReal dz = tz - sourcesZ[idxSource];
-                    tpo += sourcesPhysicalValues[idxSource] / sqrt(dx*dx + dy*dy + dz*dz);
+                    const FReal ds = (target - sources[idxSource]).norm();
+                    tpo += sourcesPhysicalValues[idxSource]/ds;
                     }
                 targetsPotentials[idxTarget] += tpo;
                 }

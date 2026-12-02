@@ -880,6 +880,7 @@ public:
       */
     void P2M(CellClass* const inPole, const ContainerClass* const inParticles)
         {
+        using Nodes::sq;
         std::array<std::complex<FReal>,SizeArray> & w = inPole->getMultipole(); // w is the multipole moment
 
         // Copying the position is faster than using cell position
@@ -889,26 +890,22 @@ public:
 
         // For all particles in the leaf box
         const FReal*const physicalValues = inParticles->getPhysicalValues();
-        const FReal*const positionsX = inParticles->getPositions()[0];
-        const FReal*const positionsY = inParticles->getPositions()[1];
-        const FReal*const positionsZ = inParticles->getPositions()[2];
+        std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & positions = inParticles->getPositions();
 
         for(FSize idxPart = 0 ; idxPart < inParticles->getNbParticles() ; ++ idxPart)
             {
-            const FReal x(positionsX[idxPart] - cellPosition.x());
-            const FReal y(positionsY[idxPart] - cellPosition.y());
-            const FReal z(positionsZ[idxPart] - cellPosition.z());
+            Eigen::Vector<FReal,Nodes::DIM> p = positions[idxPart] - cellPosition; 
             /*
              (a,theta,phi) is (x,y,z) in spherical coordinates.
              theta is not computed, but Cos(theta) and Sin(theta) are computed, to feed legendre[1,2], mind the minus for legendre[2]
             */
-            const FReal x2y2 = x*x + y*y;
-            const FReal a = sqrt(x2y2 + z*z); // The distance between the SH and the particle
-            const FReal phi = atan2(y,x);
+            const FReal x2y2 = sq(p.x()) + sq(p.y());//x*x + y*y;
+            const FReal a = sqrt(x2y2 + sq(p.z())); // The distance between the SH and the particle
+            const FReal phi = atan2(p.y(),p.x());
 
             // Compute the associated legendre polynomial
             legendre[0] = 1.0;                  // P_0,0 = 1
-            legendre[1] = z/a;                  // P_1,0 = cos(theta)
+            legendre[1] = p.z()/a;                  // P_1,0 = cos(theta)
             legendre[2] = -sqrt(x2y2)/a; // P_1,1 = -sin(theta)
             computeLegendre(legendre);
 
@@ -1116,6 +1113,7 @@ public:
       */
     void L2P(const CellClass* const inLocal, ContainerClass* const inParticles)
         {
+        using Nodes::sq;
         // Take the local value from the cell
         std::array<std::complex<FReal>,SizeArray> const & u = inLocal->getLocal();
 
@@ -1123,28 +1121,24 @@ public:
         const Eigen::Vector<FReal,Nodes::DIM> cellPosition = getLeafCenter(inLocal->getCoordinate());
 
         // For all particles in the leaf box
-        const FReal*const positionsX = inParticles->getPositions()[0];
-        const FReal*const positionsY = inParticles->getPositions()[1];
-        const FReal*const positionsZ = inParticles->getPositions()[2];
+        std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & positions = inParticles->getPositions();
         FReal*const potentials = inParticles->getPotentials();
 
         for(FSize idxPart = 0 ; idxPart < inParticles->getNbParticles() ; ++ idxPart)
             {
-            const FReal x(positionsX[idxPart]-cellPosition.x());
-            const FReal y(positionsY[idxPart]-cellPosition.y());
-            const FReal z(positionsZ[idxPart]-cellPosition.z());
+            const Eigen::Vector<FReal,Nodes::DIM> p = positions[idxPart] - cellPosition;
             /*
              (r,theta,phi) is (x,y,z) in spherical coordinates.
              theta is not computed, but Cos(theta) and Sin(theta) are computed, to feed legendre[1,2], mind the minus for legendre[2]
             */
-            const FReal x2y2 = x*x + y*y;
-            const FReal r = sqrt(x2y2 + z*z); // The distance between the SH and the particle
-            const FReal phi = atan2(y,x);
+            const FReal x2y2 = sq(p.x()) + sq(p.y());
+            const FReal r = sqrt(x2y2 + sq(p.z())); // The distance between the SH and the particle
+            const FReal phi = atan2(p.y(),p.x());
 
             // Compute the associated legendre polynomial
             FReal legendre[SizeArray];
             legendre[0] = 1.0;           // P_0,0 = 1
-            legendre[1] = z/r;           // P_1,0 = cos(theta)
+            legendre[1] = p.z()/r;           // P_1,0 = cos(theta)
             legendre[2] = -sqrt(x2y2)/r; // P_1,1 = -sin(theta)
             computeLegendre(legendre);
 
