@@ -225,37 +225,36 @@ private:
         calc_charges(getter, msh);
 
         const size_t nbMagNodes = msh.magNode.size();
-        // reset potentials and forces - physicalValues[idxPart] = Q
+        // reset target potentials to zero and set source charges
         tree.forEachLeaf(
                 [this,&nbMagNodes](LeafClass *leaf)
                 {
                     ContainerClass *sources = leaf->getSrc();
                     const int nbParticlesInLeaf = sources->getNbParticles();
                     const auto &indexes = sources->getIndexes();
-                    FReal *const physicalValues = sources->getPhysicalValues();
                     for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
                         {
-                        physicalValues[idxPart] = srcDen[indexes[idxPart] - nbMagNodes];
+                        const FReal val = srcDen[indexes[idxPart] - nbMagNodes];
+                        sources->setChargeValue(idxPart,val);
                         }
-                    ContainerClass *targets = leaf->getTargets();
-                    const int nbParticlesInTargets = targets->getNbParticles();
-                    std::fill_n(targets->getPotentials(), nbParticlesInTargets, 0);
+                    leaf->getTargets()->setPotentialsToZero();
                 });
 
         tree.resetAllCells();
         algo->execute();
 
+        // get potential values and set the values to to the nodes with a correction
         tree.forEachLeaf(
                 [this, &msh, setter](LeafClass *leaf)
                 {
-                    const FReal *const potentials = leaf->getTargets()->getPotentials();
                     const int nbParticlesInLeaf = leaf->getTargets()->getNbParticles();
                     const auto &indexes = leaf->getTargets()->getIndexes();
                     for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
                         {
                         const int indexPartOrig = indexes[idxPart];
+                        const FReal potentialValue = leaf->getTargets()->getPotential(idxPart);
                         msh.set(indexPartOrig, setter,
-                                (potentials[idxPart] * norm + corr[indexPartOrig]) / (4 * M_PI));
+                                (potentialValue * norm + corr[indexPartOrig]) / (4 * M_PI));
                         }
                 });
         }
