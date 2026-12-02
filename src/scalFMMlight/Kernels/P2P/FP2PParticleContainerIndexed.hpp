@@ -122,17 +122,20 @@ public:
         indexes.push_back(index);
         }
     
-    /** getter for the charges */
-    inline FReal* getPhysicalValues(void) { return attributes[0]; }
+    /** setter for the charge */
+    inline void setChargeValue(const int idx,const FReal value) { attributes[0][idx] = value; }
 
     /** const getter for the charges */
     inline const FReal* getPhysicalValues(void) const { return attributes[0]; }
 
-    /** getter for the potential */
+    /** getter for the potentials */
     inline FReal* getPotentials(void) { return attributes[1]; }
 
-    /** const getter for the potential */
-    inline const FReal* getPotentials(void) const { return attributes[1]; }
+    inline void setPotentialsToZero(void)
+        { std::fill_n(attributes[1], nbParticles, 0); }
+
+    /** getter for the potential value */
+    inline FReal getPotential(const int idx) const { return attributes[1][idx];}
 
     /** getter for a reference to the vector of indices */
     const std::vector<FSize>& getIndexes() const { return indexes; }
