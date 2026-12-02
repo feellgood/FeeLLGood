@@ -31,9 +31,24 @@ public:
         : BasicTri(tri.ind, tri.idxPrm, true)
         {}
 
-    /** Compare the nodes indice lexicographically */
-    bool operator<(const BasicTri & o) const
-        { return this->nodesInd < o.nodesInd; }
+    /**
+     * Define a strict total order on BasicTri instances: the lexicographic order on the tuple
+     * (nodesInd, isSurfaceElement, idRegion, isFlipped). In other words, apply in this order:
+     *  - node index lists are compared in lexicographic order
+     *  - tetrahedron faces sort before surface elements
+     *  - sort by region number
+     *  - no-flipped triangles sort before flipped triangles
+     */
+    bool operator<(const BasicTri & other) const
+        {
+        if (this->nodesInd != other.nodesInd)
+            { return this->nodesInd < other.nodesInd; }
+        if (this->isSurfaceElement != other.isSurfaceElement)
+            { return this->isSurfaceElement < other.isSurfaceElement; }
+        if (this->idRegion != other.idRegion)
+            { return this->idRegion < other.idRegion; }
+        return this->isFlipped < other.isFlipped;
+        }
 
     /** The 3 node indices composing the triangle */
     std::array<int,3> nodesInd;
@@ -229,7 +244,8 @@ bool mesh::controlTriangles()
         {
         BasicTri triangle(curTri);
         // Find the tetrahedron faces that match this surface element.
-        auto face = std::lower_bound(allTriCtnr.begin(), allTriCtnr.end(), triangle);
+        auto face = std::lower_bound(allTriCtnr.begin(), allTriCtnr.end(), triangle,
+                [](const BasicTri &a, const BasicTri &b){ return a.nodesInd < b.nodesInd; });
         for (; face != allTriCtnr.end() && face->nodesInd == triangle.nodesInd; face++)
             {
             if (!face->isSurfaceElement)
