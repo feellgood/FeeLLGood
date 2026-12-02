@@ -278,9 +278,12 @@ bool mesh::diffTriHandler(const size_t low, const size_t up,
     if (nbSurfTri == 0 && (nbTetraFaces == 1 ||
             (nbTetraFaces == 2 && pairIdCurVolRegs.first != pairIdCurVolRegs.second)))
         {   // If it is an interface or a surface triangle not in tri
-        indNodTriToAdd.push_back(allTriCtnr[low].nodesInd[0]);
-        indNodTriToAdd.push_back(allTriCtnr[low].nodesInd[1]);
-        indNodTriToAdd.push_back(allTriCtnr[low].nodesInd[2]);
+        std::array<int,3> nodesInd = allTriCtnr[low].nodesInd;
+        if (allTriCtnr[low].isFlipped)
+            { std::swap(nodesInd[1], nodesInd[2]); }
+        indNodTriToAdd.push_back(nodesInd[0]);
+        indNodTriToAdd.push_back(nodesInd[1]);
+        indNodTriToAdd.push_back(nodesInd[2]);
         regsTriToAdd.push_back(pairIdCurVolRegs);
         }
 

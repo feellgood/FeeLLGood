@@ -360,8 +360,9 @@ public:
      *    be added to that region as a surface element.
      *
      *    Added surface regions will be named “surface(X)”, where X is the name of the adjacent
-     *    volume region. Added interface regions will be named “interface(X, Y)”, where X and Y are
-     *    the adjacent volume regions, ordered as they appear in the input YAML file.
+     *    volume region. Triangles in these regions will be oriented with the normal pointing out of
+     *    X. Added interface regions will be named “interface(X, Y)”, where X and Y are the adjacent
+     *    volume regions, ordered as they appear in the input YAML file.
      *
      *  * Update dMs on each triangular element, with a sign that is consistent with the triangle's
      *    orientation.
