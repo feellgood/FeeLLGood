@@ -436,7 +436,8 @@ private:
     /** Called in controlTriangles. If a minor generation error is detected, updates indNodTriToAdd and
      * regsTriToAdd. Returns true if no major generation error is detected, false otherwise. */
     bool diffTriHandler(const size_t inf, const size_t sup, const std::vector<BasicTri> &allTriCtnr,
-                        std::vector<size_t> &indNodTriToAdd, std::vector<std::pair<int,int>> &regsTriToAdd);
+                        std::vector<std::array<int,3>> &indNodTriToAdd,
+                        std::vector<std::pair<int,int>> &regsTriToAdd);
 
     /** Called in diffTriHandler. Returns true if no generation error is detected, false otherwise. */
     bool assertNoErrInTriangle(const int nbSurfTri, const int nbTetraFaces,

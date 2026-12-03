@@ -31,9 +31,24 @@ public:
         : BasicTri(tri.ind, tri.idxPrm, true)
         {}
 
-    /** Compare the nodes indice lexicographically */
-    bool operator<(const BasicTri & o) const
-        { return this->nodesInd < o.nodesInd; }
+    /**
+     * Define a strict total order on BasicTri instances: the lexicographic order on the tuple
+     * (nodesInd, isSurfaceElement, idRegion, isFlipped). In other words, apply in this order:
+     *  - node index lists are compared in lexicographic order
+     *  - tetrahedron faces sort before surface elements
+     *  - sort by region number
+     *  - no-flipped triangles sort before flipped triangles
+     */
+    bool operator<(const BasicTri & other) const
+        {
+        if (this->nodesInd != other.nodesInd)
+            { return this->nodesInd < other.nodesInd; }
+        if (this->isSurfaceElement != other.isSurfaceElement)
+            { return this->isSurfaceElement < other.isSurfaceElement; }
+        if (this->idRegion != other.idRegion)
+            { return this->idRegion < other.idRegion; }
+        return this->isFlipped < other.isFlipped;
+        }
 
     /** The 3 node indices composing the triangle */
     std::array<int,3> nodesInd;
@@ -150,7 +165,7 @@ bool mesh::controlTriangles()
     std::sort(allTriCtnr.begin(), allTriCtnr.end());
 
     // Now walk the list of all the triangles in search for meshing errors.
-    std::vector<size_t> indNodTriToAdd;
+    std::vector<std::array<int,3>> indNodTriToAdd;
     std::vector<std::pair<int,int>> regsTriToAdd;
 
     size_t low = 0;
@@ -218,10 +233,8 @@ bool mesh::controlTriangles()
     for (size_t i = 0; i < regsTriToAdd.size(); i++)
         {
         size_t curIdxPrm = volumesToSurfaceMap[regsTriToAdd[i]];
-        int i0 = indNodTriToAdd[i*3  ];
-        int i1 = indNodTriToAdd[i*3+1];
-        int i2 = indNodTriToAdd[i*3+2];
-        tri.push_back(Triangle::Tri(node, curIdxPrm, {i0 + 1, i1 + 1, i2 + 1}));
+        const std::array<int,3> &idx = indNodTriToAdd[i];
+        tri.push_back(Triangle::Tri(node, curIdxPrm, {idx[0] + 1, idx[1] + 1, idx[2] + 1}));
         }
 
     // Update dMs on each triangular element.
@@ -229,7 +242,8 @@ bool mesh::controlTriangles()
         {
         BasicTri triangle(curTri);
         // Find the tetrahedron faces that match this surface element.
-        auto face = std::lower_bound(allTriCtnr.begin(), allTriCtnr.end(), triangle);
+        auto face = std::lower_bound(allTriCtnr.begin(), allTriCtnr.end(), triangle,
+                [](const BasicTri &a, const BasicTri &b){ return a.nodesInd < b.nodesInd; });
         for (; face != allTriCtnr.end() && face->nodesInd == triangle.nodesInd; face++)
             {
             if (!face->isSurfaceElement)
@@ -246,7 +260,7 @@ bool mesh::controlTriangles()
 
 bool mesh::diffTriHandler(const size_t low, const size_t up,
                           const std::vector<BasicTri> &allTriCtnr,
-                          std::vector<size_t> &indNodTriToAdd,
+                          std::vector<std::array<int,3>> &indNodTriToAdd,
                           std::vector<std::pair<int,int>> &regsTriToAdd)
     {
     int idCurSurfReg = -1;
@@ -278,9 +292,10 @@ bool mesh::diffTriHandler(const size_t low, const size_t up,
     if (nbSurfTri == 0 && (nbTetraFaces == 1 ||
             (nbTetraFaces == 2 && pairIdCurVolRegs.first != pairIdCurVolRegs.second)))
         {   // If it is an interface or a surface triangle not in tri
-        indNodTriToAdd.push_back(allTriCtnr[low].nodesInd[0]);
-        indNodTriToAdd.push_back(allTriCtnr[low].nodesInd[1]);
-        indNodTriToAdd.push_back(allTriCtnr[low].nodesInd[2]);
+        const BasicTri &triToCopy = allTriCtnr[low];
+        std::array<int,3> &nodesInd = indNodTriToAdd.emplace_back(triToCopy.nodesInd);
+        if (triToCopy.isFlipped)
+            { std::swap(nodesInd[1], nodesInd[2]); }
         regsTriToAdd.push_back(pairIdCurVolRegs);
         }
 
