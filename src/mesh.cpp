@@ -165,7 +165,7 @@ bool mesh::controlTriangles()
     std::sort(allTriCtnr.begin(), allTriCtnr.end());
 
     // Now walk the list of all the triangles in search for meshing errors.
-    std::vector<size_t> indNodTriToAdd;
+    std::vector<std::array<int,3>> indNodTriToAdd;
     std::vector<std::pair<int,int>> regsTriToAdd;
 
     size_t low = 0;
@@ -233,10 +233,8 @@ bool mesh::controlTriangles()
     for (size_t i = 0; i < regsTriToAdd.size(); i++)
         {
         size_t curIdxPrm = volumesToSurfaceMap[regsTriToAdd[i]];
-        int i0 = indNodTriToAdd[i*3  ];
-        int i1 = indNodTriToAdd[i*3+1];
-        int i2 = indNodTriToAdd[i*3+2];
-        tri.push_back(Triangle::Tri(node, curIdxPrm, {i0 + 1, i1 + 1, i2 + 1}));
+        const std::array<int,3> &idx = indNodTriToAdd[i];
+        tri.push_back(Triangle::Tri(node, curIdxPrm, {idx[0] + 1, idx[1] + 1, idx[2] + 1}));
         }
 
     // Update dMs on each triangular element.
@@ -262,7 +260,7 @@ bool mesh::controlTriangles()
 
 bool mesh::diffTriHandler(const size_t low, const size_t up,
                           const std::vector<BasicTri> &allTriCtnr,
-                          std::vector<size_t> &indNodTriToAdd,
+                          std::vector<std::array<int,3>> &indNodTriToAdd,
                           std::vector<std::pair<int,int>> &regsTriToAdd)
     {
     int idCurSurfReg = -1;
@@ -294,12 +292,10 @@ bool mesh::diffTriHandler(const size_t low, const size_t up,
     if (nbSurfTri == 0 && (nbTetraFaces == 1 ||
             (nbTetraFaces == 2 && pairIdCurVolRegs.first != pairIdCurVolRegs.second)))
         {   // If it is an interface or a surface triangle not in tri
-        std::array<int,3> nodesInd = allTriCtnr[low].nodesInd;
-        if (allTriCtnr[low].isFlipped)
+        const BasicTri &triToCopy = allTriCtnr[low];
+        std::array<int,3> &nodesInd = indNodTriToAdd.emplace_back(triToCopy.nodesInd);
+        if (triToCopy.isFlipped)
             { std::swap(nodesInd[1], nodesInd[2]); }
-        indNodTriToAdd.push_back(nodesInd[0]);
-        indNodTriToAdd.push_back(nodesInd[1]);
-        indNodTriToAdd.push_back(nodesInd[2]);
         regsTriToAdd.push_back(pairIdCurVolRegs);
         }
 
