@@ -92,11 +92,11 @@ public:
     /** setter for the charge */
     inline void setChargeValue(const int idx,const FReal value) {charges[idx] = value;}
 
-    /** const getter for the charges */
-    inline const FReal* getPhysicalValues(void) const {return charges.data();}
+    /** getter for the charges */
+    inline const std::vector<FReal> & getChargeValues(void) const {return charges;}
 
     /** getter for the potentials */
-    inline FReal* getPotentials(void) {return potentials.data();}
+    inline std::vector<FReal> & getPotentials(void) { return potentials; }
 
     inline void setPotentialsToZero(void)
         { std::fill_n(potentials.begin(),nbParticles,0); }
