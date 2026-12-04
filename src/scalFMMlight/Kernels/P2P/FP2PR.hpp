@@ -15,14 +15,14 @@ static void FullRemote(ContainerClass* const inTargets,
     const FSize nbParticlesTargets = inTargets->getNbParticles();
     std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & targets = inTargets->getPositions();
 
-    FReal*const targetsPotentials = inTargets->getPotentials();
+    std::vector<FReal> & targetsPotentials = inTargets->getPotentials();
 
     for(FSize idxNeighbors = 0 ; idxNeighbors < limitNeighbors ; ++idxNeighbors)
         {
         if( inNeighbors[idxNeighbors] )
             {
             const FSize nbParticlesSources = inNeighbors[idxNeighbors]->getNbParticles();
-            const FReal*const sourcesPhysicalValues = (const FReal*)inNeighbors[idxNeighbors]->getPhysicalValues();
+            const std::vector<FReal> & sourcesChargeValues = inNeighbors[idxNeighbors]->getChargeValues();
             std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & sources = inNeighbors[idxNeighbors]->getPositions();
 
             for(FSize idxTarget = 0 ; idxTarget < nbParticlesTargets ; ++idxTarget)
@@ -33,7 +33,7 @@ static void FullRemote(ContainerClass* const inTargets,
                 for(FSize idxSource = 0 ; idxSource < nbParticlesSources ; ++idxSource)
                     {
                     const FReal ds = (target - sources[idxSource]).norm();
-                    tpo += sourcesPhysicalValues[idxSource]/ds;
+                    tpo += sourcesChargeValues[idxSource]/ds;
                     }
                 targetsPotentials[idxTarget] += tpo;
                 }
