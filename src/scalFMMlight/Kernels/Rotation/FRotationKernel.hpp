@@ -889,7 +889,7 @@ public:
         std::complex<FReal> angles[P+1];
 
         // For all particles in the leaf box
-        const FReal*const physicalValues = inParticles->getPhysicalValues();
+        const std::vector<FReal> & chargeValues = inParticles->getChargeValues();
         std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & positions = inParticles->getPositions();
 
         for(FSize idxPart = 0 ; idxPart < inParticles->getNbParticles() ; ++ idxPart)
@@ -909,7 +909,7 @@ public:
             legendre[2] = -sqrt(x2y2)/a; // P_1,1 = -sin(theta)
             computeLegendre(legendre);
 
-            const FReal q = physicalValues[idxPart];// The physical value (charge)
+            const FReal q = chargeValues[idxPart];// The charge value
             // w{l,m}(q,a) = q a^l/(l+|m|)! P{l,m}(cos(alpha)) exp(-i m Beta)
             FReal q_aPowL = q; // To construct q*a^l continously
             int index_l_m = 0; // To construct the index of (l,m) continously
@@ -1122,7 +1122,7 @@ public:
 
         // For all particles in the leaf box
         std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & positions = inParticles->getPositions();
-        FReal*const potentials = inParticles->getPotentials();
+        std::vector<FReal> & potentials = inParticles->getPotentials();
 
         for(FSize idxPart = 0 ; idxPart < inParticles->getNbParticles() ; ++ idxPart)
             {
