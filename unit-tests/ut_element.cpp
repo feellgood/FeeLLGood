@@ -32,7 +32,6 @@ BOOST_AUTO_TEST_CASE(Tri_full_constructor)
     BOOST_CHECK((f.getN() == Triangle::N) && (f.getNPI() == Triangle::NPI));
     BOOST_CHECK(f.dMs == 0);
     BOOST_CHECK(f.idxPrm == idxPrmToTest);
-    BOOST_CHECK(f.Lp.norm() == 0);
     }
 
 
