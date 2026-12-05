@@ -3,45 +3,6 @@
 using namespace Triangle;
 using namespace Nodes;
 
-void Tri::integrales(Triangle::prm const &params)
-    {
-    double Kbis = 2.0*params.Ks / dMs;
-    
-    Eigen::Matrix<double,DIM,NPI> u;
-    interpolation(Nodes::get_u<CURRENT>, u);
-
-    Eigen::Matrix<double,DIM,N> BE;
-    BE.setZero();
-
-    for (int npi = 0; npi < NPI; npi++)
-        {
-        double _prefactor = weight[npi] * Kbis * params.uk.dot(u.col(npi));
-
-        for (int i = 0; i < N; i++)
-            for(int k = 0;k<DIM;k++)
-                {
-                BE(k,i) += _prefactor*a[i][npi]*params.uk(k);
-                }
-        }
-    
-    Eigen::Matrix<double,2*N,3*N> P;
-    buildMatP(P);
-    
-    // Similar to the permutation used in Tet::integrales(), but for 3 nodes.
-    Eigen::PermutationMatrix<6> Perm;
-    Perm.indices() = {3, 4, 5, 0, 1, 2};
-
-    /*-------------------- PROJECTION --------------------*/
-    Lp = Perm * P * BE.reshaped<Eigen::RowMajor>();
-    }
-
-double Tri::anisotropyEnergy(Triangle::prm const &param,
-                             const Eigen::Ref<const Eigen::Matrix<double,DIM,NPI>> u) const
-    {  // surface Neel anisotropy (uk is a uniaxial easy axis)
-    Eigen::Matrix<double,NPI,1> dens = (u.transpose()*param.uk).array().square();
-    return -param.Ks*weight.dot(dens);
-    }
-
 Eigen::Matrix<double,NPI,1> Tri::charges(const double &dMs,
              const std::function<Eigen::Vector3d(const Nodes::Node&)> &getter) const
     {

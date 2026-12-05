@@ -146,6 +146,8 @@ public:
                const std::initializer_list<int> _i /**< [in] node index */)
         : element<N,NPI>(_p_node,_idx,_i), idx(0)
         {
+        Kp.setZero();
+        Lp.setZero();
         if (existNodes())
             {
             orientate(); // enforce the correct orientation
@@ -169,6 +171,12 @@ public:
     /** local hat functions matrix, initialized by constructor: da = dadu * inverse(Jacobian)
      * For linear tetrahedron, gradients are constant in the element */
     Eigen::Matrix<double,N,Nodes::DIM> da;
+
+    /** matrix for integrales */
+    Eigen::Matrix<double,2*N,2*N> Kp;
+
+    /** vector for integrales */
+    Eigen::Matrix<double,2*N,1> Lp;
 
     /** interpolation for scalar field : the getter function is given as a parameter in order to
      * know what part of the node you want to interpolate

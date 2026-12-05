@@ -32,15 +32,6 @@ bool LinAlgebra::solve(const timing &t_prm)
         buildVect<Tetra::N>(my_elem.ind, Le);
         }
 
-    for (const int idx : msh->magTri)
-        {
-        Triangle::Tri &my_elem = msh->tri[idx];
-        double *data_start = my_elem.Lp.data();
-        double *data_end = data_start + 2 * Triangle::N;
-        std::vector<double> Le(data_start, data_end);
-        buildVect<Triangle::N>(my_elem.ind, Le);
-        }
-
     /* RHS forced to zero outside mag material defined by mask, corresponding K diagonal
      * coefficients set to 1  */
     algebra::applyMask(lvd, L_rhs);

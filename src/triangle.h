@@ -70,8 +70,6 @@ struct prm
     {
     std::string regName;   /**< region name */
     bool suppress_charges; /**< suppress charges if true */
-    double Ks;             /**< uniaxial surface anisotropy constant */
-    Eigen::Vector3d uk;    /**< anisotropy axis */
     double V;              /**< fixed potential (boundary condition for electrostatic
                              sub-problem) */
     double jn;             /**< \f$ j \dot \hat{n} \f$ normal current density (boundary condition
@@ -85,13 +83,6 @@ struct prm
         {
         std::cout << "surface region name = " << regName
                   << " ; suppress charges = " << suppress_charges << std::endl;
-
-        if (Ks != 0)
-            {
-            std::cout << "Ks*a = " << Ks << "*[ " << uk << "]" << std::endl;
-            }
-        else
-            std::cout << "no surface anisotropy" << std::endl;
 
         if (spinAcc)
             {
@@ -159,14 +150,6 @@ public:
         
         result = scalar_nod.transpose() * eigen_a;
         }
-
-    /** computes the integral contribution of the triangular triangle, the only contribution comes
-     * from Neel surface anisotropy */
-    void integrales(Triangle::prm const &params /**< [in] */);
-
-    /** anisotropy energy of the triangle */
-    double anisotropyEnergy(Triangle::prm const &param /**< [in] */,
-            const Eigen::Ref<const Eigen::Matrix<double,Nodes::DIM,NPI>> u /**< [in] */) const;
 
     /** computes surface charges, return result on NPI */
     Eigen::Matrix<double,NPI,1>  charges(const double &dMs /**< [in] */,

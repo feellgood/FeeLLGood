@@ -42,14 +42,6 @@ void LinAlgebra::prepareElements(const Eigen::Vector3d &Hext /**< [in] applied f
                       { tet.integrales(paramTet[tet.idxPrm], t_prm, calc_Hext, idx_dir, DW_vz/gamma0,
                                      absorb); }
                   });
-
-    std::for_each(EXEC_POL, msh->tri.begin(), msh->tri.end(),
-                  [this](Triangle::Tri &tri)
-                  {
-                  // the contribution to Lp computed in integrales is due to surface anisotropy
-                  if ((msh->isMagnetic(tri)) && (paramTri[tri.idxPrm].Ks != 0))
-                      { tri.integrales(paramTri[tri.idxPrm]); }
-                  });
     }
 
 void LinAlgebra::prepareElements(const double A_Hext /**< [in] amplitude applied field (might be
@@ -71,13 +63,5 @@ void LinAlgebra::prepareElements(const double A_Hext /**< [in] amplitude applied
                       tet.integrales(paramTet[tet.idxPrm], t_prm, calc_Hext, idx_dir, DW_vz/gamma0,
                                      absorb);
                       }
-                  });
-
-    std::for_each(EXEC_POL, msh->tri.begin(), msh->tri.end(),
-                  [this](Triangle::Tri &tri)
-                  {
-                  // the contribution to Lp computed in integrales is due to surface anisotropy
-                  if ((msh->isMagnetic(tri)) && (paramTri[tri.idxPrm].Ks != 0))
-                      { tri.integrales(paramTri[tri.idxPrm]);  }
                   });
     }
