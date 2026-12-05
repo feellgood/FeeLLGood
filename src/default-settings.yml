@@ -156,12 +156,6 @@ mesh:
       # in order to simulate an infinite medium.
       suppress_charges: false
 
-      # Second order surface anisotropy constant.
-      Ks: 0
-
-      # Unit vector along the surface anisotropy axis.
-      uk: [0, 0, 1]
-
       # Fixed normal current density value (j.n) for the boundary conditions of
       # the electrostatic and the spin diffusion problems, in A/m^2, n being
       # the outward normal (a positive value makes the current leave the

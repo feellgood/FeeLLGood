@@ -324,9 +324,6 @@ void Settings::toYaml()
             { continue; }
         std::cout << "    " << it->regName << ":\n";
         std::cout << "      suppress_charges: " << str(it->suppress_charges) << "\n";
-        std::cout << "      Ks: " << it->Ks << "\n";
-        if (it->Ks != 0)
-            { std::cout << "      uk: " << str(it->uk) << "\n"; }
         std::cout <<  "      J:";
         if (isnan(it->jn))
             { std::cout << "\n"; }
@@ -591,8 +588,6 @@ void Settings::read(YAML::Node yaml)
                     { p = paramTriangle[default_idx]; }
                 p.regName = name;
                 assign(p.suppress_charges, surface["suppress_charges"]);
-                assign(p.Ks, surface["Ks"]);
-                assign(NORMALIZE, p.uk, surface["uk"]);
 
                 // J and V may be null, which we map to NAN.
                 if (!assign(p.jn, surface["jn"]))

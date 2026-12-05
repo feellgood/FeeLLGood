@@ -51,19 +51,15 @@ void Fem::energy(const double t, Settings &settings)
                       });
 
     std::for_each(msh.magTri.begin(), msh.magTri.end(),
-                  [this, &settings](const int idxElem)
+                  [this](const int idxElem)
                       {
                       const Triangle::Tri &fa =msh.tri[idxElem];
-                      const Triangle::prm &param = settings.paramTriangle[fa.idxPrm];
                       Eigen::Matrix<double,Triangle::NPI,1> phi;
                       Eigen::Matrix<double,Nodes::DIM,Triangle::NPI> u;
 
                       fa.interpolation(Nodes::get_u<NEXT>, u);
                       fa.interpolation(Nodes::get_phi<NEXT>, phi);
 
-                      if (param.Ks != 0.0)
-                          { E[ANISOTROPY] += fa.anisotropyEnergy(param, u); }
-                      
                       E[DEMAG] += fa.demagEnergy(u, phi);
                       });
     Etot = std::reduce(E.begin(),E.end());//sum of all terms
