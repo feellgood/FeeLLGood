@@ -82,11 +82,9 @@ protected:
      * It is used after inserting a new leaf to have cells from leaf to root when computing
      * @param arrayIndex the index at the leaf index of the new element
      * @param inLeafCellIndex
-     * @param i_X integer index along X
-     * @param i_Y integer index along Y
-     * @param i_Z integer index along Z
+     * @param host integer indices along X,Y,Z
      */
-    void createPreviousCells(MortonIndex arrayIndex, MortonIndex inLeafCellIndex, const int i_X, const int i_Y, const int i_Z)
+    void createPreviousCells(MortonIndex arrayIndex, MortonIndex inLeafCellIndex, const std::array<int,3>& host)
         {
         int indexLevel = this->subOctreeHeight - 1;
         int bottomToTop = 0;
@@ -94,7 +92,7 @@ protected:
             {
             CellClass* const newNode = new CellClass();
             newNode->setMortonIndex(inLeafCellIndex);
-            newNode->setCoordinate(i_X >> bottomToTop, i_Y >> bottomToTop, i_Z >> bottomToTop);
+            newNode->setCoordinate(host[0] >> bottomToTop, host[1] >> bottomToTop, host[2] >> bottomToTop);
             newNode->setLevel(this->subOctreePosition + indexLevel);
             this->cells[indexLevel][arrayIndex] = newNode;
 
@@ -115,7 +113,7 @@ protected:
       */
     void newLeafInserted(const int arrayIndex, const MortonIndex inLeafCellIndex, const std::array<int,3>& host)
         {
-        createPreviousCells(arrayIndex,inLeafCellIndex, host[0], host[1], host[2]);
+        createPreviousCells(arrayIndex,inLeafCellIndex, host);
         // Update if this is the bottom left
         if(arrayIndex < this->leftLeafIndex) this->leftLeafIndex = arrayIndex;
         if(arrayIndex > this->rightLeafIndex) this->rightLeafIndex = arrayIndex;
