@@ -342,16 +342,31 @@ public:
     inline bool isMagnetic(const Triangle::Tri &f)
         { return (magNode[f.ind[0]] && magNode[f.ind[1]] && magNode[f.ind[2]]); }
 
-    /** Update dMs on each triangular element, with a sign that is consistent with the triangle's
-     * orientation.
-     * Check whether each triangle of tet and tri satisfies one of the three following conditions :
-     *      1. Is part of no surface region, but part of 2 tetraedrons of the same volume region.
-     *      2. Is part of at most one surface region, and 2 tetraedrons of differents volume region.
-     *      3. Is part of 1 tetraedron and at most one surface region.
+    /** Sanitize the mesh surfaces. This involves ensuring topological sanity, adding missing
+     * elements and regions, and updating dMs on each surface element:
      *
-     * If any interface (case 2) or surface (case 3) triangle does not belong to a surface region,
-     * one or more surface regions will be created and the triangle will be added to it.
-     * Returns true if all triangles in one of those three cases, false otherwise.
+     *  * Check topological sanity: each triangle of the mesh (both surface elements and tetrahedral
+     *    faces) must satisfy one of the following conditions:
+     *     1. Be an inner triangle, i.e. be part of no surface region, and exactly two tetrahedrons,
+     *        which must belong to the same volume region.
+     *     2. Be an interface triangle, i.e. be part of at most one surface region, and exactly two
+     *        tetrahedrons, which must belong to different volume regions.
+     *     3. Be a surface triangle, i.e. be part of at most one surface region, and exactly one
+     *        tetrahedron.
+     *
+     *  * Add the missing surface elements and regions needed to ensure that every boundary of every
+     *    volume region is meshed: if any interface (case 2) or surface (case 3) triangle does not
+     *    belong to a surface region, a surface regions will be created for it and the triangle will
+     *    be added to that region as a surface element.
+     *
+     *    Added surface regions will be named “surface(X)”, where X is the name of the adjacent
+     *    volume region. Added interface regions will be named “interface(X, Y)”, where X and Y are
+     *    the adjacent volume regions.
+     *
+     *  * Update dMs on each triangular element, with a sign that is consistent with the triangle's
+     *    orientation.
+     *
+     * Returns true if the topological sanity criteria are satisfied, false otherwise.
      */
     bool controlTriangles();
 
