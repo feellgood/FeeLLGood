@@ -558,7 +558,8 @@ void Settings::read(YAML::Node yaml)
                 assign(p.K, volume["K"]);
                 assign(NORMALIZE, p.uk, volume["uk"]);
                 assign(p.K3, volume["K3"]);
-                Eigen::Vector3d ex,ey,ez;
+                // axes not given in the region keep the values inherited from __default__
+                Eigen::Vector3d ex = p.e.col(IDX_X), ey = p.e.col(IDX_Y), ez = p.e.col(IDX_Z);
                 assign(NORMALIZE, ex, volume["ex"]);
                 assign(NORMALIZE, ey, volume["ey"]);
                 assign(NORMALIZE, ez, volume["ez"]);
