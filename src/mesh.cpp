@@ -184,8 +184,8 @@ bool mesh::controlTriangles()
         // Create the base name
         std::string baseName;
         const std::vector<Tetra::prm> &paramTetra = settings.paramTetra;
-        if (curPair.second == -1)
-            { baseName = ("surface(" + paramTetra[curPair.first].regName) + ')'; }
+        if (curPair.first == -1)
+            { baseName = ("surface(" + paramTetra[curPair.second].regName) + ')'; }
         else
             {
             baseName = "interface(" + paramTetra[curPair.first].regName;
@@ -252,7 +252,7 @@ bool mesh::diffTriHandler(const size_t low, const size_t up,
     int idCurSurfReg = -1;
     int nbTetraFaces = 0;
     int nbSurfTri = 0;
-    std::pair<int,int> pairIdCurVolRegs(-1, -1); // Sorted pair: first > second
+    std::pair<int,int> pairIdCurVolRegs(-1, -1); // lexicographically sorted
 
     // Get the triangle's stats
     for (size_t i = low; i < up; i++)
@@ -265,13 +265,13 @@ bool mesh::diffTriHandler(const size_t low, const size_t up,
         else
             {
             nbTetraFaces++;
-            if (allTriCtnr[i].idRegion > pairIdCurVolRegs.first)
+            if (allTriCtnr[i].idRegion > pairIdCurVolRegs.second)
                 {
-                pairIdCurVolRegs.second = pairIdCurVolRegs.first;
-                pairIdCurVolRegs.first  = allTriCtnr[i].idRegion;
+                pairIdCurVolRegs.first = pairIdCurVolRegs.second;
+                pairIdCurVolRegs.second  = allTriCtnr[i].idRegion;
                 }
             else
-                { pairIdCurVolRegs.second = allTriCtnr[i].idRegion; }
+                { pairIdCurVolRegs.first = allTriCtnr[i].idRegion; }
             }
         }
 

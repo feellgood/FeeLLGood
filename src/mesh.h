@@ -361,7 +361,7 @@ public:
      *
      *    Added surface regions will be named “surface(X)”, where X is the name of the adjacent
      *    volume region. Added interface regions will be named “interface(X, Y)”, where X and Y are
-     *    the adjacent volume regions.
+     *    the adjacent volume regions, ordered as they appear in the input YAML file.
      *
      *  * Update dMs on each triangular element, with a sign that is consistent with the triangle's
      *    orientation.
