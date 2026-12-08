@@ -118,7 +118,8 @@ mesh:
         # and normal are not needed.
         D: 0
         # Thickness of the magnetic layer, in m (not in mesh length
-        # units). Required when D is not zero.
+        # units). Required when D is not zero. It must match the extent
+        # of the region along the normal to within 1%.
         # thickness: 1e-9
         # Normal of the interface, oriented from the heavy metal towards
         # the ferromagnet; normalized when read. Required when D is not

@@ -200,4 +200,45 @@ BOOST_AUTO_TEST_CASE(orientation_of_created_surfaces)
         }
     }
 
+/* meshes/slab.msh holds the box [0,4]x[0,2]x[0,1], in nm (default length_unit), split into 6
+ * tetrahedra: its extent is 4 nm along x, 2 nm along y and 1 nm along z. */
+BOOST_AUTO_TEST_CASE(checkDMIThickness)
+    {
+    Settings settings;
+    Tetra::prm p = settings.paramTetra[0];
+    p.regName = "slab";
+    settings.paramTetra.push_back(p);
+    settings.setPbName("meshes/slab.msh");
+    Mesh::mesh slab(settings, true);
+    Tetra::prm &region = settings.paramTetra.back();
+
+    // Set the interfacial DMI of the slab as the settings reader does, check its thickness, and
+    // return the error message.
+    auto check = [&](const double D, const double thickness, const Eigen::Vector3d &normal,
+                     const bool expected)
+        {
+        region.DMI_interf_D = D;
+        region.DMI_interf_thickness = thickness;
+        region.DMI_interf_n = normal.normalized();
+        region.DMI_interf = (D == 0) ? 0 : D / thickness;
+        std::stringstream logOutput;
+        std::streambuf *buf = std::cerr.rdbuf(logOutput.rdbuf());  // capture stderr
+        BOOST_CHECK(slab.checkDMIThickness() == expected);
+        std::cerr.rdbuf(buf);
+        return logOutput.str();
+        };
+
+    const Eigen::Vector3d ex = Eigen::Vector3d::UnitX(), ez = Eigen::Vector3d::UnitZ();
+    BOOST_CHECK(check(1e-12, 1e-9, ez, true).empty());       // exact thickness
+    BOOST_CHECK(check(1e-12, 1.005e-9, ez, true).empty());   // within the tolerance
+    BOOST_CHECK(check(1e-12, 0.995e-9, -ez, true).empty());  // the sign of the normal is free
+    BOOST_CHECK(check(0, 7e-9, ex, true).empty());           // no DMI: nothing to check
+
+    std::string message = check(1e-12, 1.02e-9, ez, false);  // beyond the tolerance
+    BOOST_CHECK(message.find("mesh.volume_regions.slab.DMI_interfacial") != std::string::npos);
+    BOOST_CHECK(!check(1e-12, 1e-9, ex, false).empty());     // wrong normal: extent 4 nm
+    BOOST_CHECK(!check(1e-12, 1, ez, false).empty());        // thickness in nm instead of m
+    std::cout << "message for a wrong thickness: " << message;
+    }
+
 BOOST_AUTO_TEST_SUITE_END()

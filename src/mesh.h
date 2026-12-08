@@ -44,6 +44,8 @@ public:
             { return; }
         if (!controlTriangles())
             { exit(1); }
+        if (!checkDMIThickness())
+            { exit(1); }
 
         if (settings.verbose)
             { std::cout << "  reindexed\n"; }
@@ -371,6 +373,12 @@ public:
      * Returns true if the topological sanity criteria are satisfied, false otherwise.
      */
     bool controlTriangles();
+
+    /** For each volume region with an interfacial DMI, check that the extent of the region along
+     * the normal of the DMI, i.e. max - min of n.p over its nodes, matches the thickness given in
+     * the settings, to within a relative tolerance DMI_THICKNESS_TOL. Print an error message for
+     * each region that does not match. Returns true if all the regions match, false otherwise. */
+    bool checkDMIThickness() const;
 
     /** Edges of all the tetrahedrons. Each edge is a sorted pair of indices.
      * The list is sorted lexicographically, as per std::pair::operator<(). */
