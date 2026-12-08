@@ -96,7 +96,6 @@ BOOST_AUTO_TEST_CASE(controlTriangles)
     shortSet.setPbName("meshes/bad_cuboid_2.msh");
     Mesh::mesh badCuboid2(shortSet, true);
     logOutput.str("");
-    buf = std::cerr.rdbuf(logOutput.rdbuf());   // Capture the stderr log output
     isCorrect = badCuboid2.controlTriangles();
     BOOST_CHECK(!isCorrect);
     BOOST_CHECK(logOutput.str() == "Error: bad mesh. A triangle which belongs "
@@ -107,7 +106,6 @@ BOOST_AUTO_TEST_CASE(controlTriangles)
     shortSet.setPbName("meshes/bad_cuboid_3.msh");
     Mesh::mesh badCuboid3(shortSet, true);
     logOutput.str("");
-    buf = std::cerr.rdbuf(logOutput.rdbuf());   // Capture the stderr log output
     isCorrect = badCuboid3.controlTriangles();
     BOOST_CHECK(!isCorrect);
     BOOST_CHECK(logOutput.str() == "Error: bad mesh. A triangular face shared by 3 tetrahedrons has been found\n");
@@ -117,13 +115,13 @@ BOOST_AUTO_TEST_CASE(controlTriangles)
     shortSet.setPbName("meshes/bad_cuboid_4.msh");
     Mesh::mesh badCuboid4(shortSet, true);
     logOutput.str("");
-    buf = std::cerr.rdbuf(logOutput.rdbuf());   // Capture the stderr log output
     isCorrect = badCuboid4.controlTriangles();
     BOOST_CHECK(!isCorrect);
     BOOST_CHECK(logOutput.str() == "Error: bad mesh. An internal triangle has been "
                                    "found in the surface region 1\n");
     std::cout << "Done checking the cuboid with an internal surface region triangle\n";
 
+    std::cerr.rdbuf(buf);  // Restore stderr
     std::cout << "Done testing controlTriangles()\n";
     }
 
