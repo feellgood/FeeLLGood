@@ -369,6 +369,9 @@ private:
     /** to normalize input vector */
     const bool NORMALIZE = true;
 
+    /** read the interfacial DMI of the volume region p (keys D, thickness and normal) */
+    void read_DMI_interfacial(Tetra::prm &p, YAML::Node node) const;
+
     /** A (canonical filename, checksum) pair for each processed settings file */
     std::vector<std::pair<std::string, std::string>> settings_checksums;
 
