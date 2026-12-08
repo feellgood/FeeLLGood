@@ -258,6 +258,46 @@ bool mesh::controlTriangles()
     return true;
     }
 
+bool mesh::checkDMIThickness() const
+    {
+    bool isCorrect = true;
+    const std::vector<Tetra::prm> &paramTetra = settings.paramTetra;
+    for (size_t idxRegion = 0; idxRegion < paramTetra.size(); idxRegion++)
+        {
+        const Tetra::prm &region = paramTetra[idxRegion];
+        const std::vector<int> &tetras = volumeRegions[idxRegion];
+        if (region.DMI_interf == 0 || tetras.empty())  // no DMI, or no tetrahedron
+            { continue; }
+
+        // Range of n.p over the nodes of the region, n being the normal of its DMI.
+        double hmin = INFINITY;
+        double hmax = -INFINITY;
+        for (int idxTetra : tetras)
+            {
+            const Tetra::Tet &tetra = tet[idxTetra];
+            for (int i = 0; i < Tetra::N; i++)
+                {
+                double h = region.DMI_interf_n.dot(getNode_p(tetra.ind[i]));
+                hmin = std::min(hmin, h);
+                hmax = std::max(hmax, h);
+                }
+            }
+        double extent = hmax - hmin;
+        double thickness = region.DMI_interf_thickness;
+        if (!std::isfinite(thickness)
+            || std::abs(extent - thickness) > DMI_THICKNESS_TOL * thickness)
+            {
+            const Eigen::Vector3d &n = region.DMI_interf_n;
+            std::cerr << "Error: mesh.volume_regions." << region.regName << ".DMI_interfacial: "
+                      << "the extent of the region along the normal [" << n.x() << ", " << n.y()
+                      << ", " << n.z() << "] is " << extent << " m, but thickness = " << thickness
+                      << " m.\n";
+            isCorrect = false;
+            }
+        }
+    return isCorrect;
+    }
+
 bool mesh::diffTriHandler(const size_t low, const size_t up,
                           const std::vector<BasicTri> &allTriCtnr,
                           std::vector<std::array<int,3>> &indNodTriToAdd,

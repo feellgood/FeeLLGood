@@ -67,4 +67,8 @@ const double BOHRS_MUB = CHARGE_ELECTRON * PLANCKS_HBAR / (2. * MASS_ELECTRON); 
  * unit vector */
 #define USER_TOL 1e-4
 
+/** relative tolerance on the thickness of a volume region with an interfacial DMI: the extent of
+ * the region along the normal of the DMI must match DMI_interfacial.thickness to within it */
+#define DMI_THICKNESS_TOL 0.01
+
 #endif  // CONFIG_H

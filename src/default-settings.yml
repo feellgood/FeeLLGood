@@ -118,7 +118,8 @@ mesh:
         D: 0
         # Thickness of the magnetic layer, in m (not in mesh length
         # units). As there is no valid default, the user must provide it
-        # when D is not zero.
+        # when D is not zero. It must match the extent of the region
+        # along the normal to within 1%.
         thickness:
         # Normal of the interface, oriented from the ferromagnet towards
         # the heavy metal; normalized when read. As there is no valid
