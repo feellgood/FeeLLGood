@@ -83,6 +83,47 @@ static bool assign(const bool _NORMALIZE, Eigen::Vector3d &var, const YAML::Node
     return false;
     }
 
+// Read the interfacial DMI of a volume region: a map with keys D (J/m), thickness (m) and normal
+// (vector, normalized here). Keys absent from the map keep the values inherited from __default__.
+// thickness and normal are required only when D is not zero. Sets p.DMI_interf = D/thickness.
+static void read_DMI_interfacial(Tetra::prm &p, YAML::Node node)
+    {
+    const std::string where = "mesh.volume_regions." + p.regName + ".DMI_interfacial";
+    if (node && !node.IsNull())
+        {
+        if (!node.IsMap())
+            { error((where + " should be a map with keys D, thickness and normal.").c_str()); }
+        for (auto it = node.begin(); it != node.end(); ++it)
+            {
+            const std::string key = it->first.as<std::string>();
+            if (key != "D" && key != "thickness" && key != "normal")
+                {
+                error((where + ": unknown key '" + key
+                       + "', the keys are D, thickness and normal.").c_str());
+                }
+            }
+        assign(p.DMI_interf_D, node["D"]);
+        assign(p.DMI_interf_thickness, node["thickness"]);
+        Eigen::Vector3d normal;
+        if (assign(false, normal, node["normal"]))  // not normalized: zero is checked first
+            {
+            if (!(normal.norm() > 0))
+                { error((where + ".normal should be a non zero vector.").c_str()); }
+            p.DMI_interf_n = normal.normalized();
+            }
+        }
+    if (p.DMI_interf_D == 0)
+        {
+        p.DMI_interf = 0;
+        return;
+        }
+    if (!(p.DMI_interf_thickness > 0))
+        { error((where + ".thickness should be positive when D is not zero.").c_str()); }
+    if (!(p.DMI_interf_n.norm() > 0))
+        { error((where + ".normal should be given when D is not zero.").c_str()); }
+    p.DMI_interf = p.DMI_interf_D / p.DMI_interf_thickness;
+    }
+
 // Replace, within `s', all occurrences of `search' by `replacement'.
 static void replace(std::string &s, const std::string &search, const std::string &replacement)
     {
@@ -299,6 +340,13 @@ void Settings::toYaml()
         std::cout << "    " << it->regName << ":\n";
         std::cout << "      Ae: " << it->A << "\n";
         std::cout << "      DMI_bulk: " << it->DMI << "\n";
+        std::cout << "      DMI_interfacial:\n";
+        std::cout << "        D: " << it->DMI_interf_D << "\n";
+        if (it->DMI_interf_D != 0)
+            {
+            std::cout << "        thickness: " << it->DMI_interf_thickness << "\n";
+            std::cout << "        normal: " << str(it->DMI_interf_n) << "\n";
+            }
         std::cout << "      Ms: " << it->Ms << "\n";
         std::cout << "      K: " << it->K << "\n";
         if (it->K != 0)
@@ -547,6 +595,7 @@ void Settings::read(YAML::Node yaml)
 
                 assign(p.A, volume["Ae"]);
                 assign(p.DMI, volume["DMI_bulk"]);
+                read_DMI_interfacial(p, volume["DMI_interfacial"]);
                 if (assign(p.Ms, volume["Ms"]))
                     { has_Ms = true; }
                 double Js;

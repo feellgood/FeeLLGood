@@ -251,4 +251,67 @@ BOOST_AUTO_TEST_CASE(DMIBulkEnergy)
 	BOOST_TEST(fabs(dens.sum() - val_to_test) <= 100*UT_TOL*E_scale);
     }
 
+/** test of the interfacial DMI energy: math expression of the density, and consistency with the
+ * field: the energy is a quadratic form of the nodal magnetization, hence (Euler)
+ * sum_i u_i.dE/du_i = 2E, and since BE = -1/Js dE/du, E = -Js/2 sum_i u_i.BE_i
+ * */
+BOOST_AUTO_TEST_CASE(DMIInterfEnergy)
+    {
+    using namespace Nodes;
+    const int nbNod = 4;
+    std::vector<Nodes::Node> node;
+    dummyNodes<nbNod>(node);
+
+    unsigned sd = my_seed();
+    std::mt19937 gen(sd);
+    std::uniform_real_distribution<> distrib(0.0, 1.0);
+
+    for (int i = 0; i < nbNod; i++)
+        { node[i].d[NEXT].u = rand_vec3d(M_PI * distrib(gen), 2 * M_PI * distrib(gen)); }
+
+    // carefull with indices (starting from 1)
+    Tetra::Tet t(node, 0, {1, 2, 3, 4});
+    Tetra::prm param;
+    param.DMI_interf = distrib(gen);
+    param.DMI_interf_n = rand_vec3d(M_PI * distrib(gen), 2 * M_PI * distrib(gen));
+    const Eigen::Vector3d &n = param.DMI_interf_n;
+    const double Js = distrib(gen);
+
+    Eigen::Matrix<double,DIM,Tetra::NPI> u;
+    Eigen::Matrix<double,DIM,Tetra::NPI> dudx;
+    Eigen::Matrix<double,DIM,Tetra::NPI> dudy;
+    Eigen::Matrix<double,DIM,Tetra::NPI> dudz;
+    t.interpolation(Nodes::get_u<NEXT>, u, dudx, dudy, dudz);
+    // begin code to test
+    double val_to_test = t.DMIInterfEnergy(param, u, dudx, dudy, dudz);
+    // end code to test
+
+    // the terms of the density cancel each other: rounding errors are compared to the sum of
+    // their absolute values
+    double E_ref = 0, E_scale = 0;
+    for (int npi = 0; npi < Tetra::NPI; npi++)
+        {
+        // e = D n_j (u_i d_i u_j - u_j d_i u_i)
+        const double c = param.DMI_interf*t.weight[npi];
+        const Eigen::Matrix<double,DIM,Tetra::NPI> *du[DIM] = {&dudx, &dudy, &dudz};
+        for (int i = 0; i < DIM; i++)
+            for (int j = 0; j < DIM; j++)
+                {
+                const double t1 = n(j)*u(i,npi)*(*du[i])(j,npi);
+                const double t2 = -n(j)*u(j,npi)*(*du[i])(i,npi);
+                E_ref += c*(t1 + t2);
+                E_scale += fabs(c)*(fabs(t1) + fabs(t2)); // one Gauss weight is negative
+                }
+        }
+    BOOST_TEST(fabs(val_to_test - E_ref) <= 100*UT_TOL*E_scale);
+
+    Eigen::Matrix<double,DIM,Tetra::N> BE;
+    BE.setZero();
+    t.DMI_interf_BE(param.DMI_interf/Js, n, u, dudx, dudy, dudz, BE);
+    double uBE = 0;
+    for (int i = 0; i < Tetra::N; i++)
+        { uBE += node[i].d[NEXT].u.dot(BE.col(i)); }
+    BOOST_TEST(fabs(val_to_test + 0.5*Js*uBE) <= 100*UT_TOL*E_scale);
+    }
+
 BOOST_AUTO_TEST_SUITE_END()

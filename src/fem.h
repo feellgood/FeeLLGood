@@ -24,7 +24,7 @@ It does also contain the definition of many constants for the solver, and for sc
 #include "settings.h"
 
 /** number of energy terms in energy array E */
-const int NB_ENERGY_TERMS = 5;
+const int NB_ENERGY_TERMS = 6;
 
 /** correspondance nature/index of the energy terms in energy array E */
 enum ENERGY_TYPE
@@ -33,7 +33,8 @@ enum ENERGY_TYPE
     ANISOTROPY = 1,
     DEMAG = 2,
     ZEEMAN = 3,
-    DMI_BULK = 4
+    DMI_BULK = 4,
+    DMI_INTERFACIAL = 5
     };
 
 /** \class Fem
