@@ -19,10 +19,10 @@
 template<class FReal, class ContainerClass>
 class FTypedLeaf
 {
-     /** The sources containers */
+    /** The sources containers */
     ContainerClass sources;
 
-     /** The targets containers */
+    /** The targets containers */
     ContainerClass targets;
 
 public:

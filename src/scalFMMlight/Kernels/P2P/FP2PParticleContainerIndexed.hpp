@@ -26,11 +26,8 @@ protected:
     /** vector of (X,Y,Z) positions */
     std::vector<Eigen::Vector<FReal,Nodes::DIM>> positions;
 
-    /** vector of charges */
-    std::vector<FReal> charges;
-
-    /** vector of potentials */
-    std::vector<FReal> potentials;
+    /** charges XOR potentials */
+    std::vector<FReal> values;
 
     /** The allocated memory */
     FSize allocatedParticles;
@@ -42,9 +39,8 @@ protected:
             {
             // formula has a 1.5 multiplier: it is unoptimized
             allocatedParticles = (std::max(DefaultNbParticles,FSize( FReal(nbParticles+1)*1.5 )) + DefaultNbParticles - 1) & ~(DefaultNbParticles-1);
-            positions.resize(allocatedParticles);
-            charges.resize(allocatedParticles);
-            potentials.resize(allocatedParticles);
+            positions.reserve(allocatedParticles);
+            values.reserve(allocatedParticles);
             }
         }
 
@@ -80,29 +76,29 @@ public:
         if constexpr (sizeof...(Args) == 1)
             {
             auto tup = std::forward_as_tuple(std::forward<Args>(args)...); // to avoid a copy
-            charges[nbParticles] = std::get<0>(tup);
+            values.push_back( std::get<0>(tup) );
             }
         // insert particle data
-        positions[nbParticles] = inParticlePosition;
+        positions.push_back(inParticlePosition);
         // insert attribute data
         nbParticles += 1;
         indexes.push_back(index);
         }
     
     /** setter for the charge */
-    inline void setChargeValue(const int idx,const FReal value) {charges[idx] = value;}
+    inline void setChargeValue(const int idx,const FReal value) {values[idx] = value;}
 
     /** getter for the charges */
-    inline const std::vector<FReal> & getChargeValues(void) const {return charges;}
+    inline const std::vector<FReal> & getChargeValues(void) const { return values; }
 
     /** getter for the potentials */
-    inline std::vector<FReal> & getPotentials(void) { return potentials; }
+    inline std::vector<FReal> & getPotentials(void) { return values; }
 
     inline void setPotentialsToZero(void)
-        { std::fill_n(potentials.begin(),nbParticles,0); }
+       { std::fill_n(values.begin(),nbParticles,0); }
 
     /** getter for the potential value */
-    inline FReal getPotential(const int idx) const {return potentials[idx];}
+    inline FReal getPotential(const int idx) const { return values[idx]; }
 
     /** getter for a reference to the vector of indices */
     const std::vector<FSize>& getIndexes() const { return indexes; }
