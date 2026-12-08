@@ -196,7 +196,7 @@ BOOST_AUTO_TEST_CASE(zeemanEnergyWithVarField, *boost::unit_test::tolerance(UT_T
 /** test of the math expression of the DMI bulk contribution to energy
  * It does test the whole algebra and the sign, including DMI constant
  * */
-BOOST_AUTO_TEST_CASE(DMIBulkEnergy, *boost::unit_test::tolerance(UT_TOL))
+BOOST_AUTO_TEST_CASE(DMIBulkEnergy)
 	{
 	using namespace Nodes;
 	const int nbNod = 4;
@@ -233,14 +233,22 @@ BOOST_AUTO_TEST_CASE(DMIBulkEnergy, *boost::unit_test::tolerance(UT_TOL))
     double val_to_test = t.DMIBulkEnergy(param,u,tmp);
     // end code to test
 
+    // the terms of the density cancel each other: rounding errors are compared to the sum of
+    // their absolute values
+    double E_scale = 0;
     for(int npi = 0;npi<Tetra::NPI;npi++)
 	    {
 	    double tmp_npi = -param.DMI*t.weight[npi]*(u(0,npi)*(dudy(2,npi)-dudz(1,npi)) +
 	                                               u(1,npi)*(dudz(0,npi)-dudx(2,npi)) +
 	                                               u(2,npi)*(dudx(1,npi)-dudy(0,npi)) );
-        BOOST_TEST(dens[npi] == tmp_npi);
+        double scale = 0;
+        for (int d = 0; d < DIM; d++)
+            { scale += fabs(u(d,npi))*(fabs(dudx(d,npi)) + fabs(dudy(d,npi)) + fabs(dudz(d,npi))); }
+        scale *= param.DMI*fabs(t.weight[npi]); // the 5-point rule has a negative weight
+        E_scale += scale;
+        BOOST_TEST(fabs(dens[npi] - tmp_npi) <= 100*UT_TOL*scale);
 	    }
-	BOOST_TEST(dens.sum() == val_to_test);
+	BOOST_TEST(fabs(dens.sum() - val_to_test) <= 100*UT_TOL*E_scale);
     }
 
 BOOST_AUTO_TEST_SUITE_END()

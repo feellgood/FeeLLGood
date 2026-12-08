@@ -8,9 +8,10 @@
 
 BOOST_AUTO_TEST_SUITE(ut_DMI)
 
-BOOST_AUTO_TEST_CASE(tet_DMI_bulk_AE, *boost::unit_test::tolerance(UT_TOL))
+BOOST_AUTO_TEST_CASE(tet_DMI_bulk_AE)
     {
-    // in that test we check the structure of the contributions of DMI_bulk to matrix AE
+    /* structure of the contributions of DMI_bulk to matrix AE; the coefficients are sums of
+     * products that cancel each other: the rounding errors are compared to the largest one */
     using namespace Nodes;
     using namespace Tetra;
 
@@ -74,17 +75,20 @@ BOOST_AUTO_TEST_CASE(tet_DMI_bulk_AE, *boost::unit_test::tolerance(UT_TOL))
         }
     //end code ref
 
+    const double tol = 100*UT_TOL*AE.cwiseAbs().maxCoeff();
     for (int i = 0; i < 3*N; i++)
         for (int j = 0; j < 3*N; j++)
             {
-            BOOST_TEST(AE_to_check(i,j) == AE(i,j));
+            BOOST_TEST(fabs(AE_to_check(i,j) - AE(i,j)) <= tol);
             }
     }
 
-BOOST_AUTO_TEST_CASE(tet_DMI_bulk_BE, *boost::unit_test::tolerance(10.0*UT_TOL))
+BOOST_AUTO_TEST_CASE(tet_DMI_bulk_BE)
 	{
 	// in that test we check the structure of the contributions of DMI_bulk to RHS BE
-	// and the values of the coeff, not the prefactor depending on material and other params
+	// and the values of the coeff, not the prefactor depending on material and other params.
+	// BE is a sum of terms that cancel each other: the rounding errors are compared to the
+	// largest term
 	using namespace Nodes;
     using namespace Tetra;
 
@@ -114,6 +118,7 @@ BOOST_AUTO_TEST_CASE(tet_DMI_bulk_BE, *boost::unit_test::tolerance(10.0*UT_TOL))
 
     //begin code ref
     double BE[DIM*N] = {0};
+    double scale = 0;
 
     for (int npi=0;npi<NPI;npi++)
         {
@@ -121,6 +126,14 @@ BOOST_AUTO_TEST_CASE(tet_DMI_bulk_BE, *boost::unit_test::tolerance(10.0*UT_TOL))
         for(int ie = 0;ie<N; ie++)
             {
             const double ai = a[ie][npi];
+            for (int d = 0; d < DIM; d++)
+                {
+                scale = std::max({scale, fabs(cst*ai*dUdx(d,npi)*w), fabs(cst*ai*dUdy(d,npi)*w),
+                                  fabs(cst*ai*dUdz(d,npi)*w),
+                                  fabs(cst*t.da(ie,IDX_X)*U(d,npi)*w),
+                                  fabs(cst*t.da(ie,IDX_Y)*U(d,npi)*w),
+                                  fabs(cst*t.da(ie,IDX_Z)*U(d,npi)*w)});
+                }
 
             // Dbulk/Js \omega \cdot (\nabla \times u)
             BE[    ie]  += cst* ai*(dUdy(2,npi)-dUdz(1,npi)) *w;
@@ -139,16 +152,15 @@ BOOST_AUTO_TEST_CASE(tet_DMI_bulk_BE, *boost::unit_test::tolerance(10.0*UT_TOL))
         }
     //end code ref
 			
-    // this might be better to reshape BE than direct comparing BE's
+    const double tol = 100*UT_TOL*scale;
     for (int i = 0; i < DIM; i++)
         for (int j = 0; j < N; j++)
             {
-            std::cout << "BE=" << BE_to_check(i,j) << "\t; ref= " << BE[N*i+j] << std::endl;
-            BOOST_TEST(BE_to_check(i,j) == BE[N*i+j]);
+            BOOST_TEST(fabs(BE_to_check(i,j) - BE[N*i+j]) <= tol);
             }
     }
 
-BOOST_AUTO_TEST_CASE(tet_uH_DMI_bulk, *boost::unit_test::tolerance(10.0*UT_TOL))
+BOOST_AUTO_TEST_CASE(tet_uH_DMI_bulk)
     {
     /*
     unit test on Tet::calc_uH_DMI_bulk member function
@@ -185,7 +197,12 @@ BOOST_AUTO_TEST_CASE(tet_uH_DMI_bulk, *boost::unit_test::tolerance(10.0*UT_TOL))
         	                   U(1,npi)*(dUdz(0,npi)-dUdx(2,npi)) +
             	               U(2,npi)*(dUdx(1,npi)-dUdy(0,npi)) );
         // end code ref
-        BOOST_TEST( uH_DMI_bulk(npi) == uHDbulk );
+        // the terms cancel each other: rounding errors compared to their absolute values
+        double scale = 0;
+        for (int d = 0; d < DIM; d++)
+            { scale += fabs(U(d,npi))*(fabs(dUdx(d,npi)) + fabs(dUdy(d,npi)) + fabs(dUdz(d,npi))); }
+        scale *= Dbis;
+        BOOST_TEST(fabs(uH_DMI_bulk(npi) - uHDbulk) <= 100*UT_TOL*scale);
     	}
     }
 BOOST_AUTO_TEST_SUITE_END()
