@@ -107,18 +107,23 @@ void Settings::read_DMI_interfacial(Tetra::prm &p, YAML::Node node) const
         Eigen::Vector3d normal;
         if (assign(!NORMALIZE, normal, node["normal"]))  // zero is checked first
             {
-            if (normal.norm() == 0)
-                { error((where + ".normal should be a non zero vector.").c_str()); }
+            if (!normal.allFinite() || normal.norm() == 0)
+                { error((where + ".normal should be a finite non zero vector.").c_str()); }
             p.DMI_interf_n = normal.normalized();
             }
         }
+    if (!std::isfinite(p.DMI_interf_D))
+        { error((where + ".D should be a finite number.").c_str()); }
     if (p.DMI_interf_D == 0)
         {
         p.DMI_interf = 0;
         return;
         }
-    if (p.DMI_interf_thickness <= 0)
-        { error((where + ".thickness should be positive when D is not zero.").c_str()); }
+    if (!std::isfinite(p.DMI_interf_thickness) || p.DMI_interf_thickness <= 0)
+        {
+        error((where + ".thickness should be a positive finite number when D is not zero.")
+                      .c_str());
+        }
     if (p.DMI_interf_n.norm() == 0)
         { error((where + ".normal should be given when D is not zero.").c_str()); }
     p.DMI_interf = p.DMI_interf_D / p.DMI_interf_thickness;
