@@ -114,20 +114,22 @@ mesh:
       # (D/thickness) (u.grad(u.n) - (u.n) div(u)), with n the unit
       # normal of the interface.
       DMI_interfacial:
-        # Interfacial DMI constant, in J m^-1. When it is zero, thickness
-        # and normal are not needed.
+        # Interfacial DMI constant, in J m^-1.
         D: 0
         # Thickness of the magnetic layer, in m (not in mesh length
-        # units). Required when D is not zero. It must match the extent
-        # of the region along the normal to within 1%.
-        # thickness: 1e-9
+        # units). As there is no valid default, the user must provide it
+        # when D is not zero. It must match the extent of the region
+        # along the normal to within 1%.
+        thickness:
         # Normal of the interface, oriented from the ferromagnet towards
-        # the heavy metal; normalized when read. Required when D is not
-        # zero. With this orientation, the energy has the usual sign
-        # (as in MuMax3): for a ferromagnet on top of the heavy metal,
-        # the normal is [0, 0, -1] and D/thickness is the usual constant
-        # (Dind in MuMax3), sign included.
-        # normal: [0, 0, 1]
+        # the heavy metal; normalized when read. As there is no valid
+        # default (the side of the heavy metal sets the chirality), the
+        # user must provide it when D is not zero. With this orientation,
+        # the energy has the usual sign (as in MuMax3): for a ferromagnet
+        # on top of the heavy metal, the normal is [0, 0, -1] and
+        # D/thickness is the usual constant (Dind in MuMax3), sign
+        # included.
+        normal:
 
       # Saturation magnetization. Default is 1 T/μ₀.
       Ms: 795774.7

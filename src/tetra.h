@@ -90,13 +90,13 @@ struct prm
     double alpha_LLG;    /**< \f$ \alpha \f$ damping parameter, dimensionless */
     double A;            /**< exchange constant stiffness in [Joule per meter] = kg m^1 s^-2 */
     double DMI;          /**< DMI bulk in J m^-2 */
-    double DMI_interf_D = 0;         /**< interfacial DMI constant in J m^-1 (settings key
-                                       DMI_interfacial.D) */
-    double DMI_interf_thickness = 0; /**< thickness of the magnetic layer in m (settings key
-                                       DMI_interfacial.thickness) */
-    Eigen::Vector3d DMI_interf_n = Eigen::Vector3d::Zero(); /**< unit normal of the interface,
-                                       oriented from the ferromagnet towards the heavy metal
-                                       (settings key DMI_interfacial.normal) */
+    double DMI_interf_D;         /**< interfacial DMI constant in J m^-1 (settings key
+                                   DMI_interfacial.D) */
+    double DMI_interf_thickness; /**< thickness of the magnetic layer in m (settings key
+                                   DMI_interfacial.thickness), NaN when not given */
+    Eigen::Vector3d DMI_interf_n; /**< unit normal of the interface, oriented from the
+                                    ferromagnet towards the heavy metal (settings key
+                                    DMI_interfacial.normal), NaN when not given */
     double DMI_interf = 0; /**< effective interfacial DMI in J m^-2:
                              DMI_interf_D/DMI_interf_thickness, zero when DMI_interf_D is zero */
     double Ms;           /**< Magnetization at saturation in [Ms] = A m^-1 if Ms<=0 the

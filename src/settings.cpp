@@ -85,7 +85,8 @@ static bool assign(const bool _NORMALIZE, Eigen::Vector3d &var, const YAML::Node
 
 // Read the interfacial DMI of a volume region: a map with keys D (J/m), thickness (m) and normal
 // (vector, normalized here). Keys absent from the map keep the values inherited from __default__.
-// thickness and normal are required only when D is not zero. Sets p.DMI_interf = D/thickness.
+// An empty thickness or normal, the default, is read as NaN: both are required when D is not zero.
+// Sets p.DMI_interf = D/thickness.
 void Settings::read_DMI_interfacial(Tetra::prm &p, YAML::Node node) const
     {
     const std::string where = "mesh.volume_regions." + p.regName + ".DMI_interfacial";
@@ -103,9 +104,16 @@ void Settings::read_DMI_interfacial(Tetra::prm &p, YAML::Node node) const
                 }
             }
         assign(p.DMI_interf_D, node["D"]);
-        assign(p.DMI_interf_thickness, node["thickness"]);
+        YAML::Node thicknessNode = node["thickness"];
+        if (thicknessNode && thicknessNode.IsNull())  // empty value: no thickness
+            { p.DMI_interf_thickness = NAN; }
+        else
+            { assign(p.DMI_interf_thickness, thicknessNode); }
+        YAML::Node normalNode = node["normal"];
         Eigen::Vector3d normal;
-        if (assign(!NORMALIZE, normal, node["normal"]))  // zero is checked first
+        if (normalNode && normalNode.IsNull())  // empty value: no normal
+            { p.DMI_interf_n = Eigen::Vector3d::Constant(NAN); }
+        else if (assign(!NORMALIZE, normal, normalNode))  // zero is checked first
             {
             if (!normal.allFinite() || normal.norm() == 0)
                 { error((where + ".normal should be a finite non zero vector.").c_str()); }
@@ -124,7 +132,7 @@ void Settings::read_DMI_interfacial(Tetra::prm &p, YAML::Node node) const
         error((where + ".thickness should be a positive finite number when D is not zero.")
                       .c_str());
         }
-    if (p.DMI_interf_n.norm() == 0)
+    if (!p.DMI_interf_n.allFinite())
         { error((where + ".normal should be given when D is not zero.").c_str()); }
     p.DMI_interf = p.DMI_interf_D / p.DMI_interf_thickness;
     }
