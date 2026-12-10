@@ -209,7 +209,7 @@ BOOST_AUTO_TEST_CASE(checkDMIThickness)
     p.regName = "slab";
     settings.paramTetra.push_back(p);
     settings.setPbName("meshes/slab.msh");
-    Mesh::mesh slab(settings, true);
+    Mesh::mesh slab(settings);  // not simplified: checkDMIThickness() needs volumeRegions
     Tetra::prm &region = settings.paramTetra.back();
 
     // Set the interfacial DMI of the slab as the settings reader does, check its thickness, and

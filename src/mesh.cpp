@@ -260,33 +260,32 @@ bool mesh::controlTriangles()
 
 bool mesh::checkDMIThickness() const
     {
-    // Range of n.p over the nodes of each volume region, n being the normal of its DMI.
-    const std::vector<Tetra::prm> &paramTetra = settings.paramTetra;
-    std::vector<double> hmin(paramTetra.size(), INFINITY);
-    std::vector<double> hmax(paramTetra.size(), -INFINITY);
-    for (const Tetra::Tet &te : tet)
-        {
-        const Tetra::prm &region = paramTetra[te.idxPrm];
-        if (region.DMI_interf == 0)
-            { continue; }
-        for (int i = 0; i < Tetra::N; i++)
-            {
-            double h = region.DMI_interf_n.dot(getNode_p(te.ind[i]));
-            hmin[te.idxPrm] = std::min(hmin[te.idxPrm], h);
-            hmax[te.idxPrm] = std::max(hmax[te.idxPrm], h);
-            }
-        }
-
     bool isCorrect = true;
-    for (size_t idx = 0; idx < paramTetra.size(); idx++)
+    const std::vector<Tetra::prm> &paramTetra = settings.paramTetra;
+    for (size_t idxRegion = 0; idxRegion < paramTetra.size(); idxRegion++)
         {
-        const Tetra::prm &region = paramTetra[idx];
-        if (region.DMI_interf == 0 || hmax[idx] < hmin[idx])  // no DMI, or no tetrahedron
+        const Tetra::prm &region = paramTetra[idxRegion];
+        const std::vector<int> &tetras = volumeRegions[idxRegion];
+        if (region.DMI_interf == 0 || tetras.empty())  // no DMI, or no tetrahedron
             { continue; }
-        double extent = hmax[idx] - hmin[idx];
+
+        // Range of n.p over the nodes of the region, n being the normal of its DMI.
+        double hmin = INFINITY;
+        double hmax = -INFINITY;
+        for (int idxTetra : tetras)
+            {
+            const Tetra::Tet &tetra = tet[idxTetra];
+            for (int i = 0; i < Tetra::N; i++)
+                {
+                double h = region.DMI_interf_n.dot(getNode_p(tetra.ind[i]));
+                hmin = std::min(hmin, h);
+                hmax = std::max(hmax, h);
+                }
+            }
+        double extent = hmax - hmin;
         double thickness = region.DMI_interf_thickness;
-        bool isFinite = std::isfinite(thickness);
-        if (!isFinite || std::abs(extent - thickness) > DMI_THICKNESS_TOL * thickness)
+        if (!std::isfinite(thickness)
+            || std::abs(extent - thickness) > DMI_THICKNESS_TOL * thickness)
             {
             const Eigen::Vector3d &n = region.DMI_interf_n;
             std::cerr << "Error: mesh.volume_regions." << region.regName << ".DMI_interfacial: "
