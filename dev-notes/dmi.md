@@ -544,8 +544,7 @@ The general normal was checked on this example in two ways (100 ps of relaxation
   3e-3 J/m^2) and the general code give the same evolution file to rounding errors (relative
   difference 5e-13 on $`\langle M_z\rangle`$, 2e-12 on `E_DMI_interfacial`);
 - the mesh, the initial magnetization, the anisotropy axis and the normal were rotated together
-  by 0.7 rad about $`(1,2,3)`$, giving the normal $`(0.395, -0.071, 0.916)`$
-  (`validation/dmi_interfacial_rotation`). The energies agree with the unrotated run to 1e-4
+  by 0.7 rad about $`(1,2,3)`$, giving the normal $`(0.395, -0.071, 0.916)`$. The energies agree with the unrotated run to 1e-4
   relative or better, the magnetization node by node to 3.4e-4, and the skyrmion radius to
   0.002 nm (6.817 and 6.819 nm), with the same Néel chirality. These differences come from the
   demagnetizing field, which is not exactly rotation invariant (1.3e-5 on `E_demag` after the
