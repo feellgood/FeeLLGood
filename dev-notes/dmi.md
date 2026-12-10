@@ -15,8 +15,8 @@ the settings file):
 |---|---|---|---|---|
 | `DMI_bulk` | J/m^2 | `DMI` | 0 | `E_DMI_bulk` |
 | `DMI_interfacial.D` | J/m | `DMI_interf_D` | 0 | `E_DMI_interfacial` |
-| `DMI_interfacial.thickness` | m | `DMI_interf_thickness` | none | |
-| `DMI_interfacial.normal` | | `DMI_interf_n` | none | |
+| `DMI_interfacial.thickness` | m | `DMI_interf_thickness` | none (empty) | |
+| `DMI_interfacial.normal` | | `DMI_interf_n` | none (empty) | |
 
 `DMI_interfacial` is a map, for instance
 ```yaml
@@ -27,9 +27,12 @@ DMI_interfacial:
 ```
 The settings reader (`read_DMI_interfacial` in `src/settings.cpp`) normalizes `normal` and sets
 `DMI_interf` = $`D_i`$ = `D/thickness`, in J/m^2: the computations only use $`D_i`$ and the unit
-normal $`\mathbf{e}_n`$ = `DMI_interf_n`. When `D` is zero, `thickness` and `normal` are not
-needed. Otherwise both are required: a missing or non-positive thickness, a missing or zero
-normal, a scalar instead of a map, or an unknown key is a configuration error.
+normal $`\mathbf{e}_n`$ = `DMI_interf_n`. The default `thickness` and `normal` are empty, which is
+read as NaN: when `D` is not zero, the user must give both. The normal has no default because the
+side of the heavy metal sets the chirality, and the thickness check below cannot detect a reversed
+normal. A non-finite `D`, a missing, non-finite or non-positive thickness or a missing normal when
+`D` is not zero, a non-finite or zero normal, a scalar instead of a map, or an unknown key is a
+configuration error.
 
 As $`\mathbf{e}_n`$ and $`D_i`$ are constant over a region, the region must be a flat layer of
 uniform thickness, normal to $`\mathbf{e}_n`$. After reading the mesh, `mesh::checkDMIThickness()`
