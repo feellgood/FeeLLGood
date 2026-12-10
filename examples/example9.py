@@ -3,8 +3,9 @@
 #
 # The sample is a disk 80 nm in diameter and 2 nm thick, with a perpendicular uniaxial anisotropy
 # and an interfacial DMI (key DMI_interfacial: constant D in J/m, thickness of the magnetic layer
-# in m and interface normal, here along z, oriented from the heavy metal towards the
-# ferromagnet; the effective constant is D/thickness = 3 mJ/m^2). It is meshed in
+# in m and interface normal, oriented from the ferromagnet towards the heavy metal: here
+# [0, 0, 1], the heavy metal is on top of the disk; the effective constant is
+# D/thickness = 3 mJ/m^2). It is meshed in
 # nb_layers structured layers through the thickness: with the default 2 layers, the
 # demagnetizing energy of the initial state is within 0.03% of its converged value (0.1% with a
 # single layer, error divided by 4 each time the number of layers is doubled). The initial
