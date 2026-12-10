@@ -96,7 +96,6 @@ BOOST_AUTO_TEST_CASE(controlTriangles)
     shortSet.setPbName("meshes/bad_cuboid_2.msh");
     Mesh::mesh badCuboid2(shortSet, true);
     logOutput.str("");
-    buf = std::cerr.rdbuf(logOutput.rdbuf());   // Capture the stderr log output
     isCorrect = badCuboid2.controlTriangles();
     BOOST_CHECK(!isCorrect);
     BOOST_CHECK(logOutput.str() == "Error: bad mesh. A triangle which belongs "
@@ -107,7 +106,6 @@ BOOST_AUTO_TEST_CASE(controlTriangles)
     shortSet.setPbName("meshes/bad_cuboid_3.msh");
     Mesh::mesh badCuboid3(shortSet, true);
     logOutput.str("");
-    buf = std::cerr.rdbuf(logOutput.rdbuf());   // Capture the stderr log output
     isCorrect = badCuboid3.controlTriangles();
     BOOST_CHECK(!isCorrect);
     BOOST_CHECK(logOutput.str() == "Error: bad mesh. A triangular face shared by 3 tetrahedrons has been found\n");
@@ -117,13 +115,13 @@ BOOST_AUTO_TEST_CASE(controlTriangles)
     shortSet.setPbName("meshes/bad_cuboid_4.msh");
     Mesh::mesh badCuboid4(shortSet, true);
     logOutput.str("");
-    buf = std::cerr.rdbuf(logOutput.rdbuf());   // Capture the stderr log output
     isCorrect = badCuboid4.controlTriangles();
     BOOST_CHECK(!isCorrect);
     BOOST_CHECK(logOutput.str() == "Error: bad mesh. An internal triangle has been "
                                    "found in the surface region 1\n");
     std::cout << "Done checking the cuboid with an internal surface region triangle\n";
 
+    std::cerr.rdbuf(buf);  // Restore stderr
     std::cout << "Done testing controlTriangles()\n";
     }
 
@@ -200,6 +198,48 @@ BOOST_AUTO_TEST_CASE(orientation_of_created_surfaces)
             BOOST_CHECK(tri.dMs == expected_dMs);
             }
         }
+    }
+
+/* meshes/slab.msh holds the box [0,4]x[0,2]x[0,1], in nm (default length_unit), split into 6
+ * tetrahedra: its extent is 4 nm along x, 2 nm along y and 1 nm along z. */
+BOOST_AUTO_TEST_CASE(checkDMIThickness)
+    {
+    Settings settings;
+    Tetra::prm p = settings.paramTetra[0];
+    p.regName = "slab";
+    settings.paramTetra.push_back(p);
+    settings.setPbName("meshes/slab.msh");
+    Mesh::mesh slab(settings);  // not simplified: checkDMIThickness() needs volumeRegions
+    Tetra::prm &region = settings.paramTetra.back();
+
+    // Set the interfacial DMI of the slab as the settings reader does, check its thickness, and
+    // return the error message.
+    auto check = [&](const double D, const double thickness, const Eigen::Vector3d &normal,
+                     const bool expected)
+        {
+        region.DMI_interf_D = D;
+        region.DMI_interf_thickness = thickness;
+        region.DMI_interf_n = normal.normalized();
+        region.DMI_interf = (D == 0) ? 0 : D / thickness;
+        std::stringstream logOutput;
+        std::streambuf *buf = std::cerr.rdbuf(logOutput.rdbuf());  // capture stderr
+        BOOST_CHECK(slab.checkDMIThickness() == expected);
+        std::cerr.rdbuf(buf);
+        return logOutput.str();
+        };
+
+    const Eigen::Vector3d ex = Eigen::Vector3d::UnitX(), ez = Eigen::Vector3d::UnitZ();
+    BOOST_CHECK(check(1e-12, 1e-9, ez, true).empty());       // exact thickness
+    BOOST_CHECK(check(1e-12, 1.005e-9, ez, true).empty());   // within the tolerance
+    BOOST_CHECK(check(1e-12, 0.995e-9, -ez, true).empty());  // the sign of the normal is free
+    BOOST_CHECK(check(0, 7e-9, ex, true).empty());           // no DMI: nothing to check
+
+    std::string message = check(1e-12, 1.02e-9, ez, false);  // beyond the tolerance
+    BOOST_CHECK(message.find("mesh.volume_regions.slab.DMI_interfacial") != std::string::npos);
+    BOOST_CHECK(!check(1e-12, 1e-9, ex, false).empty());     // wrong normal: extent 4 nm
+    BOOST_CHECK(!check(1e-12, 1, ez, false).empty());        // thickness in nm instead of m
+    BOOST_CHECK(!check(1e-12, NAN, ez, false).empty());      // not a number
+    std::cout << "message for a wrong thickness: " << message;
     }
 
 BOOST_AUTO_TEST_SUITE_END()

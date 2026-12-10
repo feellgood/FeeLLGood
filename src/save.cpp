@@ -98,6 +98,10 @@ void Fem::saver(Settings &settings, const timing &t_prm, std::ofstream &fout, co
             {
             fout << E[DMI_BULK];
             }
+        else if (keyVal == "E_DMI_interfacial")
+            {
+            fout << E[DMI_INTERFACIAL];
+            }
         else if (keyVal == "E_aniso")
             {
             fout << E[ANISOTROPY];

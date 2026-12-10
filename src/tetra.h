@@ -90,6 +90,15 @@ struct prm
     double alpha_LLG;    /**< \f$ \alpha \f$ damping parameter, dimensionless */
     double A;            /**< exchange constant stiffness in [Joule per meter] = kg m^1 s^-2 */
     double DMI;          /**< DMI bulk in J m^-2 */
+    double DMI_interf_D;         /**< interfacial DMI constant in J m^-1 (settings key
+                                   DMI_interfacial.D) */
+    double DMI_interf_thickness; /**< thickness of the magnetic layer in m (settings key
+                                   DMI_interfacial.thickness), NaN when not given */
+    Eigen::Vector3d DMI_interf_n; /**< unit normal of the interface, oriented from the
+                                    ferromagnet towards the heavy metal (settings key
+                                    DMI_interfacial.normal), NaN when not given */
+    double DMI_interf = 0; /**< effective interfacial DMI in J m^-2:
+                             DMI_interf_D/DMI_interf_thickness, zero when DMI_interf_D is zero */
     double Ms;           /**< Magnetization at saturation in [Ms] = A m^-1 if Ms<=0 the
                            the region is non magnetic */
     double K;            /**< uniaxial anisotropy constant */
@@ -283,6 +292,21 @@ public:
 			         //Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdz,
 			         Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,N>> BE) const;
 
+    /** computes off diagonal interfacial DMI contributions and add them to matrix AE,
+     * Dbis is 2 DMI_interf/(mu0 Ms), n the unit normal of the interface */
+    void DMI_interf_OffDiag(timing const &prm_t, const double Dbis,
+                            const Eigen::Ref<const Eigen::Vector3d> n,
+                            Eigen::Ref<Eigen::Matrix<double,3*N,3*N>> AE) const;
+
+    /** add interfacial DMI contribution to BE, cst is DMI_interf/(mu0 Ms), n the unit normal of
+     * the interface */
+    void DMI_interf_BE(const double cst, const Eigen::Ref<const Eigen::Vector3d> n,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdx,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdy,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdz,
+                       Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,N>> BE) const;
+
     /** add drift contribution due to eventual recentering to vectors BE, Vdrift is the drift
      * velocity in reduced time (physical velocity divided by gamma0), alpha is the damping at the
      * Gauss points */
@@ -305,6 +329,17 @@ public:
     Eigen::Matrix<double,NPI,1> calc_uH_DMI_bulk(const double Dbis,
                                                  Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
                                                  Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_U) const;
+
+    /**
+    interfacial DMI contribution to dot(u,Heff), n is the unit normal of the interface:
+    return Dbis*((u.n) div(u) - u.grad(u.n)); the derivatives along n cancel out
+    */
+    Eigen::Matrix<double,NPI,1> calc_uH_DMI_interf(const double Dbis,
+            const Eigen::Ref<const Eigen::Vector3d> n,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdx,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdy,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdz) const;
 
     /** append(+=) H_aniso for uniaxial anisotropy contribution, returns contribution to uHeff (used
      * to compute the stabilizing effective damping) */
@@ -348,6 +383,13 @@ public:
 	double DMIBulkEnergy(const Tetra::prm &param,
 	                     Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u,
                          Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_u) const;
+
+    /** interfacial DMI energy of the tetrahedron */
+    double DMIInterfEnergy(const Tetra::prm &param,
+                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u,
+                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudx,
+                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudy,
+                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudz) const;
 
     /** uniaxial anisotropy energy of the tetrahedron */
     double uniaxialAnisotropyEnergy(const Tetra::prm &param,

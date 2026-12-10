@@ -57,6 +57,7 @@ outputs:
   # - <dMz/dt>: average change rate of Mz
   # - E_aniso: anisotropy energy
   # - E_DMI_bulk: bulk DMI energy
+  # - E_DMI_interfacial: interfacial DMI energy
   # - Hx: applied field along x
   # - Hy: applied field along y
   # - Hz: applied field along z
@@ -108,6 +109,27 @@ mesh:
 
       # DMI bulk constant, in J m^-2.
       DMI_bulk: 0
+
+      # Interfacial DMI. The energy density is
+      # (D/thickness) (u.grad(u.n) - (u.n) div(u)), with n the unit
+      # normal of the interface.
+      DMI_interfacial:
+        # Interfacial DMI constant, in J m^-1.
+        D: 0
+        # Thickness of the magnetic layer, in m (not in mesh length
+        # units). As there is no valid default, the user must provide it
+        # when D is not zero. It must match the extent of the region
+        # along the normal to within 1%.
+        thickness:
+        # Normal of the interface, oriented from the ferromagnet towards
+        # the heavy metal; normalized when read. As there is no valid
+        # default (the side of the heavy metal sets the chirality), the
+        # user must provide it when D is not zero. With this orientation,
+        # the energy has the usual sign (as in MuMax3): for a ferromagnet
+        # on top of the heavy metal, the normal is [0, 0, -1] and
+        # D/thickness is the usual constant (Dind in MuMax3), sign
+        # included.
+        normal:
 
       # Saturation magnetization. Default is 1 T/μ₀.
       Ms: 795774.7

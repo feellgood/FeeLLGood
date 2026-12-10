@@ -22,6 +22,13 @@ void prm::infos(void)
         cout << "A = " << A << std::endl;
         cout << "Ms = " << Ms << std::endl;
 
+        if (DMI_interf_D != 0)
+            {
+            cout << "DMI_interfacial: D = " << DMI_interf_D << " J/m, thickness = "
+                 << DMI_interf_thickness << " m, normal = [" << DMI_interf_n.transpose()
+                 << "], D/thickness = " << DMI_interf << " J/m^2\n";
+            }
+
         if (K != 0)
             {
             cout << "K*uk =" << K << "*[ " << uk << "]\n";
@@ -152,6 +159,63 @@ void Tet::DMI_bulk_BE(const double cst,
         }
     }
 
+void Tet::DMI_interf_OffDiag(timing const &prm_t, const double Dbis,
+                             const Eigen::Ref<const Eigen::Vector3d> n,
+                             Eigen::Ref<Eigen::Matrix<double,3*N,3*N>> AE) const
+    {
+    /* the right hand side BE is linear in u: AE = -prefactor dBE/du (see DMI_interf_BE).
+     * The 3x3 block coupling node i (row) to node j (column) is c (v n^T - n v^T),
+     * with v = a_i grad(a_j) - a_j grad(a_i) */
+    const double prefactor = prm_t.get_prefactor(); // carefull, prefactor is time-dependent
+    const double cst = prefactor*0.5*Dbis;
+    for (int npi = 0; npi < NPI; npi++)
+        {
+        const double c = cst*weight(npi);
+        for(int i=0;i<N;i++)
+            {
+            const double ai = eigen_a(i,npi);
+            for(int j=0;j<N;j++)
+                {
+                const double aj = eigen_a(j,npi);
+                const Eigen::Vector3d v = ai*da.row(j).transpose() - aj*da.row(i).transpose();
+                const Eigen::Matrix3d block = c*(v*n.transpose() - n*v.transpose());
+                for (int k = 0; k < DIM; k++)
+                    for (int l = 0; l < DIM; l++)
+                        { AE(k*N+i, l*N+j) += block(k,l); }
+                }
+            }
+        }
+    }
+
+void Tet::DMI_interf_BE(const double cst, const Eigen::Ref<const Eigen::Vector3d> n,
+                        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> U,
+                        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdx,
+                        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdy,
+                        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdz,
+                        Eigen::Ref<Eigen::Matrix<double,DIM,N>> BE) const
+    {
+    /* energy density e = D (u.grad(u.n) - (u.n) div(u)), n unit normal of the interface (the
+     * derivatives along n cancel out); BE = -1/(mu0 Ms) dE/du, derivative of the discrete energy
+     * (no integration by parts):
+     * cst [((w.n) div(u) - w.grad(u.n)) + ((u.n) div(w) - u.grad(w.n))] */
+    for (int npi = 0; npi<NPI; npi++)
+        {
+        const double c_w = cst * weight[npi];
+        Eigen::Matrix3d G; // G(k,l) = d u_k / d x_l
+        G << dUdx.col(npi), dUdy.col(npi), dUdz.col(npi);
+        const Eigen::Vector3d u = U.col(npi);
+        const Eigen::Vector3d grad_un = G.transpose()*n; // grad(u.n)
+        const double div_u = G.trace();
+        const double un = u.dot(n);
+        for (int i = 0;i<N;i++)
+            {
+            const double ai = eigen_a(i,npi);
+            const Eigen::Vector3d dai = da.row(i).transpose();
+            BE.col(i) += c_w*(ai*(div_u*n - grad_un) + un*dai - u.dot(dai)*n);
+            }
+        }
+    }
+
 void Tet::add_drift_BE(const Eigen::Ref<const Eigen::Matrix<double,NPI,1>> alpha,
                        const double s_dt, const double Vdrift,
                        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> U,
@@ -193,6 +257,25 @@ Eigen::Matrix<double,NPI,1> Tet::calc_uH_DMI_bulk(const double Dbis, Eigen::Ref<
     { // col to col dot product between U and Rot_U
     Eigen::Matrix<double,NPI,1> uH_DMI_bulk = U.cwiseProduct(rot_U).colwise().sum();
     return Dbis*uH_DMI_bulk;
+    }
+
+Eigen::Matrix<double,NPI,1> Tet::calc_uH_DMI_interf(const double Dbis,
+        const Eigen::Ref<const Eigen::Vector3d> n,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> U,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdx,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdy,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdz) const
+    {
+    Eigen::Matrix<double,NPI,1> result;
+    for (int npi = 0; npi < NPI; npi++)
+        {
+        Eigen::Matrix3d G; // G(k,l) = d u_k / d x_l
+        G << dUdx.col(npi), dUdy.col(npi), dUdz.col(npi);
+        const Eigen::Vector3d u = U.col(npi);
+        // (u.n) div(u) - u.grad(u.n)
+        result[npi] = u.dot(n)*G.trace() - u.dot(G.transpose()*n);
+        }
+    return Dbis*result;
     }
 
 Eigen::Matrix<double,NPI,1> Tet::calc_aniso_uniax(const Eigen::Ref<const Eigen::Vector3d> uk,
@@ -252,9 +335,11 @@ void Tet::integrales(Tetra::prm const &param, timing const &prm_t,
     const double Ms = param.Ms;
     const double Abis = 2.0 * param.A / (mu0*Ms);
     const double Dbis = 2.0 * param.DMI / (mu0*Ms);
+    const double Dbis_interf = 2.0 * param.DMI_interf / (mu0*Ms);
     const double s_dt = THETA * prm_t.get_dt();  // reduced time step, theta from theta scheme in config.h.in
-    const double safety_factor = 1.1; // to be sure lambda is strictly superior to 0.5*sq(DMI_bulk/A)
-    const double lambda = safety_factor*0.5*sq(param.DMI/param.A);
+    // to be sure lambda is strictly superior to 0.5*(sq(DMI_bulk) + sq(DMI_interf))/sq(A)
+    const double safety_factor = 1.1;
+    const double lambda = safety_factor*0.5*(sq(param.DMI) + sq(param.DMI_interf))/sq(param.A);
 
     // damping at the Gauss points: alpha_LLG of the region, increased in the absorbing ends
     Eigen::Matrix<double,NPI,1> alpha;
@@ -312,15 +397,23 @@ void Tet::integrales(Tetra::prm const &param, timing const &prm_t,
     Eigen::Matrix<double,DIM,N> BE;
     BE.setZero();
 
+    if (lambda != 0)
+        { a_eff.array() += Abis*lambda*prm_t.get_prefactor(); }
     if (param.DMI != 0)
         {
-        a_eff.array() += Abis*lambda*prm_t.get_prefactor();
         Eigen::Matrix<double,DIM,NPI> rotU = rot_U(dUdx,dUdy,dUdz);
         Eigen::Matrix<double,NPI,1> uH_DMI_bulk = calc_uH_DMI_bulk(Dbis,U,rotU);
         uHeff += uH_DMI_bulk;
         DMI_bulk_OffDiag(prm_t, Dbis, AE);
         DMI_bulk_BE(0.5*Dbis,U,rotU,BE);
        	}
+    if (param.DMI_interf != 0)
+        {
+        const Eigen::Vector3d &n = param.DMI_interf_n;
+        uHeff += calc_uH_DMI_interf(Dbis_interf, n, U, dUdx, dUdy, dUdz);
+        DMI_interf_OffDiag(prm_t, Dbis_interf, n, AE);
+        DMI_interf_BE(0.5*Dbis_interf, n, U, dUdx, dUdy, dUdz, BE);
+        }
     a_eff += prm_t.get_alpha_eff<NPI>(alpha, uHeff);
 
     lumping(a_eff, prm_t.get_prefactor() * Abis, AE);
@@ -383,6 +476,16 @@ double Tet::DMIBulkEnergy(const Tetra::prm &param,
 			              Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_u) const
 	{// DMI bulk constant is already in the return value of calc_uH_DMI_bulk
     return -weight.dot(calc_uH_DMI_bulk(param.DMI,u,rot_u));
+    }
+
+double Tet::DMIInterfEnergy(const Tetra::prm &param,
+                            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u,
+                            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudx,
+                            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudy,
+                            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudz) const
+    {// e = D (u.grad(u.n) - (u.n) div(u)) = -D times the value of calc_uH_DMI_interf for Dbis = 1
+    return -weight.dot(
+            calc_uH_DMI_interf(param.DMI_interf, param.DMI_interf_n, u, dudx, dudy, dudz));
     }
 
 double Tet::uniaxialAnisotropyEnergy(const Tetra::prm &param,
