@@ -23,7 +23,7 @@ the settings file):
 DMI_interfacial:
   D: 6e-12          # J/m
   thickness: 2e-9   # m, not in mesh length units
-  normal: [0, 0, 1] # from the heavy metal towards the ferromagnet
+  normal: [0, 0, -1] # from the ferromagnet towards the heavy metal, here below it
 ```
 The settings reader (`read_DMI_interfacial` in `src/settings.cpp`) normalizes `normal` and sets
 `DMI_interf` = $`D_i`$ = `D/thickness`, in J/m^2: the computations only use $`D_i`$ and the unit
@@ -229,7 +229,8 @@ AE(    i,   N+j) -= D[IDX_Z];   AE(  N+i,     j) += D[IDX_Z];
 ### Energy and field
 
 Let $`D_i`$ = `DMI_interf` = `D/thickness` and $`\mathbf{e}_n`$ the unit normal of the
-interface, oriented from the heavy metal towards the ferromagnet. The energy density is
+interface, oriented from the ferromagnet towards the heavy metal, i.e. the outward normal of the
+ferromagnetic layer at the interface. The energy density is
 ```math
 e_i = D_i\,\big(\mathbf{u}\cdot\nabla(\mathbf{u}\cdot\mathbf{e}_n) - (\mathbf{u}\cdot\mathbf{e}_n)\,\nabla\cdot\mathbf{u}\big)
     = D_i\,\mathbf{e}_n\cdot\big((\mathbf{u}\cdot\nabla)\mathbf{u} - (\nabla\cdot\mathbf{u})\,\mathbf{u}\big)
@@ -247,8 +248,12 @@ $`e_i = D_i\,\mathbf{e}_n\cdot(G\mathbf{u} - \mathrm{tr}(G)\,\mathbf{u})`$.
 For $`\mathbf{e}_n=\mathbf{e}_z`$,
 $`e_i = D_i\,\big(u_x\,\partial_x u_z + u_y\,\partial_y u_z - u_z\,(\partial_x u_x+\partial_y u_y)\big)`$.
 
-Here again, the sign is opposite to the usual one
-($`e = D\,(m_z\nabla\cdot\mathbf{m}-(\mathbf{m}\cdot\nabla)m_z)`$, as in MuMax3).
+With this orientation of the normal, the sign is the usual one. For a ferromagnet on top of the
+heavy metal, $`\mathbf{e}_n=-\mathbf{e}_z`$ and
+$`e_i = D_i\big(u_z\nabla\cdot\mathbf{u}-(\mathbf{u}\cdot\nabla)u_z\big)`$, which is the form
+used in MuMax3 (with `Dind` = $`D_i`$) and in most of the literature: a value of $`D_i`$ from the
+literature is used as is, sign included, with `D` = $`D_i`$ `thickness`. Only the product
+$`D_i\mathbf{e}_n`$ matters: reversing both the normal and the sign of `D` gives the same energy.
 With a positive `D`, a Néel skyrmion whose core points along $`-\mathbf{e}_n`$ in a
 $`+\mathbf{e}_n`$ background has its in-plane magnetization pointing towards its centre
 (`examples/example9.py`).
@@ -520,7 +525,8 @@ The unit tests use random magnetizations on a reference tetrahedron:
 `examples/example9.py` relaxes a Néel skyrmion in a disk 80 nm in diameter and 2 nm thick
 (gmsh cylinder extruded in 2 layers, mesh size 2 nm). Parameters: $`M_s`$ = 5.8e5 A/m,
 $`A`$ = 1.5e-11 J/m, $`K`$ = 8e5 J/m^3 along $`z`$, `D` = 6e-12 J/m with `thickness` = 2 nm and
-`normal` = [0, 0, 1] ($`D_i`$ = 3e-3 J/m^2), $`\alpha`$ = 0.3.
+`normal` = [0, 0, 1], i.e. the heavy metal on top of the disk ($`D_i`$ = 3e-3 J/m^2),
+$`\alpha`$ = 0.3.
 The total energy decreases monotonically, and the skyrmion reaches its equilibrium radius within
 100 ps.
 
@@ -548,5 +554,6 @@ The general normal was checked on this example in two ways (100 ps of relaxation
   varying normal would add terms in $`\nabla\mathbf{e}_n`$ to the field).
 - Both DMI are volume terms, with constant coefficients in each region. There is no DMI between
   regions, and no surface DMI on a mesh surface.
-- Both sign conventions, (1) and (5), are opposite to the most common ones. To use a value of
-  $`D`$ from the literature, change its sign.
+- The sign convention of the bulk DMI (1) is opposite to the most common one: to use a value of
+  $`D`$ from the literature, change its sign. The interfacial DMI (5), with its normal oriented
+  from the ferromagnet towards the heavy metal, follows the usual convention.
