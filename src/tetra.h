@@ -95,8 +95,8 @@ struct prm
     double DMI_interf_thickness = 0; /**< thickness of the magnetic layer in m (settings key
                                        DMI_interfacial.thickness) */
     Eigen::Vector3d DMI_interf_n = Eigen::Vector3d::Zero(); /**< unit normal of the interface,
-                                       oriented towards the ferromagnet (settings key
-                                       DMI_interfacial.normal) */
+                                       oriented from the ferromagnet towards the heavy metal
+                                       (settings key DMI_interfacial.normal) */
     double DMI_interf = 0; /**< effective interfacial DMI in J m^-2:
                              DMI_interf_D/DMI_interf_thickness, zero when DMI_interf_D is zero */
     double Ms;           /**< Magnetization at saturation in [Ms] = A m^-1 if Ms<=0 the
