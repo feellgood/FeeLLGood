@@ -285,7 +285,8 @@ bool mesh::checkDMIThickness() const
             { continue; }
         double extent = hmax[idx] - hmin[idx];
         double thickness = region.DMI_interf_thickness;
-        if (std::abs(extent - thickness) > DMI_THICKNESS_TOL * thickness)
+        bool isFinite = std::isfinite(thickness);
+        if (!isFinite || std::abs(extent - thickness) > DMI_THICKNESS_TOL * thickness)
             {
             const Eigen::Vector3d &n = region.DMI_interf_n;
             std::cerr << "Error: mesh.volume_regions." << region.regName << ".DMI_interfacial: "

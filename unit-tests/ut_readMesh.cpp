@@ -238,6 +238,7 @@ BOOST_AUTO_TEST_CASE(checkDMIThickness)
     BOOST_CHECK(message.find("mesh.volume_regions.slab.DMI_interfacial") != std::string::npos);
     BOOST_CHECK(!check(1e-12, 1e-9, ex, false).empty());     // wrong normal: extent 4 nm
     BOOST_CHECK(!check(1e-12, 1, ez, false).empty());        // thickness in nm instead of m
+    BOOST_CHECK(!check(1e-12, NAN, ez, false).empty());      // not a number
     std::cout << "message for a wrong thickness: " << message;
     }
 
