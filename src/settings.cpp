@@ -86,7 +86,7 @@ static bool assign(const bool _NORMALIZE, Eigen::Vector3d &var, const YAML::Node
 // Read the interfacial DMI of a volume region: a map with keys D (J/m), thickness (m) and normal
 // (vector, normalized here). Keys absent from the map keep the values inherited from __default__.
 // thickness and normal are required only when D is not zero. Sets p.DMI_interf = D/thickness.
-static void read_DMI_interfacial(Tetra::prm &p, YAML::Node node)
+void Settings::read_DMI_interfacial(Tetra::prm &p, YAML::Node node) const
     {
     const std::string where = "mesh.volume_regions." + p.regName + ".DMI_interfacial";
     if (node && !node.IsNull())
@@ -105,9 +105,9 @@ static void read_DMI_interfacial(Tetra::prm &p, YAML::Node node)
         assign(p.DMI_interf_D, node["D"]);
         assign(p.DMI_interf_thickness, node["thickness"]);
         Eigen::Vector3d normal;
-        if (assign(false, normal, node["normal"]))  // not normalized: zero is checked first
+        if (assign(!NORMALIZE, normal, node["normal"]))  // zero is checked first
             {
-            if (!(normal.norm() > 0))
+            if (normal.norm() == 0)
                 { error((where + ".normal should be a non zero vector.").c_str()); }
             p.DMI_interf_n = normal.normalized();
             }
@@ -117,9 +117,9 @@ static void read_DMI_interfacial(Tetra::prm &p, YAML::Node node)
         p.DMI_interf = 0;
         return;
         }
-    if (!(p.DMI_interf_thickness > 0))
+    if (p.DMI_interf_thickness <= 0)
         { error((where + ".thickness should be positive when D is not zero.").c_str()); }
-    if (!(p.DMI_interf_n.norm() > 0))
+    if (p.DMI_interf_n.norm() == 0)
         { error((where + ".normal should be given when D is not zero.").c_str()); }
     p.DMI_interf = p.DMI_interf_D / p.DMI_interf_thickness;
     }

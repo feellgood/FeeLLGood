@@ -335,11 +335,11 @@ public:
     return Dbis*((u.n) div(u) - u.grad(u.n)); the derivatives along n cancel out
     */
     Eigen::Matrix<double,NPI,1> calc_uH_DMI_interf(const double Dbis,
-                                                   const Eigen::Ref<const Eigen::Vector3d> n,
-                                                   Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
-                                                   Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdx,
-                                                   Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdy,
-                                                   Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdz) const;
+            const Eigen::Ref<const Eigen::Vector3d> n,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdx,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdy,
+            Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdz) const;
 
     /** append(+=) H_aniso for uniaxial anisotropy contribution, returns contribution to uHeff (used
      * to compute the stabilizing effective damping) */

@@ -386,7 +386,8 @@ BOOST_AUTO_TEST_CASE(tet_uH_DMI_interf)
     Eigen::Matrix<double,DIM,NPI> dUdz;
     t.interpolation(Nodes::get_u<CURRENT>, U, dUdx, dUdy, dUdz);
     // begin code to test
-    Eigen::Matrix<double,NPI,1> uH = t.calc_uH_DMI_interf(Dbis, Eigen::Vector3d::UnitZ(), U, dUdx, dUdy, dUdz);
+    Eigen::Matrix<double,NPI,1> uH =
+            t.calc_uH_DMI_interf(Dbis, Eigen::Vector3d::UnitZ(), U, dUdx, dUdy, dUdz);
     // end code to test
 
     for(int npi=0;npi<NPI;npi++)
@@ -494,7 +495,8 @@ BOOST_AUTO_TEST_CASE(tet_DMI_interf_normal_BE)
     // end code to test
 
     //begin code ref
-    const Eigen::Matrix<double,DIM,NPI> *dU[DIM] = {&dUdx, &dUdy, &dUdz}; // (*dU[i])(j,npi) = d_i u_j
+    // (*dU[i])(j,npi) = d_i u_j
+    const Eigen::Matrix<double,DIM,NPI> *dU[DIM] = {&dUdx, &dUdy, &dUdz};
     double BE[DIM*N] = {0};
     double scale = 0;
     for (int npi=0;npi<NPI;npi++)
@@ -565,7 +567,8 @@ BOOST_AUTO_TEST_CASE(tet_uH_DMI_interf_normal)
     Eigen::Matrix<double,NPI,1> uH = t.calc_uH_DMI_interf(Dbis, n, U, dUdx, dUdy, dUdz);
     // end code to test
 
-    const Eigen::Matrix<double,DIM,NPI> *dU[DIM] = {&dUdx, &dUdy, &dUdz}; // (*dU[i])(j,npi) = d_i u_j
+    // (*dU[i])(j,npi) = d_i u_j
+    const Eigen::Matrix<double,DIM,NPI> *dU[DIM] = {&dUdx, &dUdy, &dUdz};
     for(int npi=0;npi<NPI;npi++)
         {
         // begin code ref

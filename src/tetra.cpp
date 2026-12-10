@@ -166,7 +166,7 @@ void Tet::DMI_interf_OffDiag(timing const &prm_t, const double Dbis,
     /* the right hand side BE is linear in u: AE = -prefactor dBE/du (see DMI_interf_BE).
      * The 3x3 block coupling node i (row) to node j (column) is c (v n^T - n v^T),
      * with v = a_i grad(a_j) - a_j grad(a_i) */
-    const double prefactor = prm_t.get_prefactor(); // carefull, prefactor is time dependant
+    const double prefactor = prm_t.get_prefactor(); // carefull, prefactor is time-dependent
     const double cst = prefactor*0.5*Dbis;
     for (int npi = 0; npi < NPI; npi++)
         {
@@ -260,11 +260,11 @@ Eigen::Matrix<double,NPI,1> Tet::calc_uH_DMI_bulk(const double Dbis, Eigen::Ref<
     }
 
 Eigen::Matrix<double,NPI,1> Tet::calc_uH_DMI_interf(const double Dbis,
-                                                    const Eigen::Ref<const Eigen::Vector3d> n,
-                                                    Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> U,
-                                                    Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdx,
-                                                    Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdy,
-                                                    Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdz) const
+        const Eigen::Ref<const Eigen::Vector3d> n,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> U,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdx,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdy,
+        Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> dUdz) const
     {
     Eigen::Matrix<double,NPI,1> result;
     for (int npi = 0; npi < NPI; npi++)
@@ -484,7 +484,8 @@ double Tet::DMIInterfEnergy(const Tetra::prm &param,
                             Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudy,
                             Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudz) const
     {// e = D (u.grad(u.n) - (u.n) div(u)) = -D times the value of calc_uH_DMI_interf for Dbis = 1
-    return -weight.dot(calc_uH_DMI_interf(param.DMI_interf, param.DMI_interf_n, u, dudx, dudy, dudz));
+    return -weight.dot(
+            calc_uH_DMI_interf(param.DMI_interf, param.DMI_interf_n, u, dudx, dudy, dudz));
     }
 
 double Tet::uniaxialAnisotropyEnergy(const Tetra::prm &param,
