@@ -111,7 +111,7 @@ mesh:
       DMI_bulk: 0
 
       # Interfacial DMI. The energy density is
-      # (D/thickness) (u.grad(u.n) - (u.n) div(u)), with n the unit
+      # (D/thickness) (m.grad(m.n) - (m.n) div(m)), with n the unit
       # normal of the interface.
       DMI_interfacial:
         # Interfacial DMI constant, in J m^-1.
