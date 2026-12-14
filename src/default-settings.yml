@@ -107,7 +107,8 @@ mesh:
       # Exchange constant.
       Ae: 1e-11
 
-      # DMI bulk constant, in J m^-2.
+      # DMI bulk constant D, in J m^-2. The energy density is
+      # D m.curl(m), with the same sign as Dbulk in MuMax3.
       DMI_bulk: 0
 
       # Interfacial DMI. The energy density is

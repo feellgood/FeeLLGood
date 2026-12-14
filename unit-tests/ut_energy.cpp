@@ -228,7 +228,7 @@ BOOST_AUTO_TEST_CASE(DMIBulkEnergy)
         dens[npi] = u.col(npi).dot(tmp.col(npi));
         dens[npi] *= t.weight[npi];
         }
-	dens *= -param.DMI;
+	dens *= param.DMI;
     
     double val_to_test = t.DMIBulkEnergy(param,u,tmp);
     // end code to test
@@ -238,9 +238,9 @@ BOOST_AUTO_TEST_CASE(DMIBulkEnergy)
     double E_scale = 0;
     for(int npi = 0;npi<Tetra::NPI;npi++)
 	    {
-	    double tmp_npi = -param.DMI*t.weight[npi]*(u(0,npi)*(dudy(2,npi)-dudz(1,npi)) +
-	                                               u(1,npi)*(dudz(0,npi)-dudx(2,npi)) +
-	                                               u(2,npi)*(dudx(1,npi)-dudy(0,npi)) );
+	    double tmp_npi = param.DMI*t.weight[npi]*(u(0,npi)*(dudy(2,npi)-dudz(1,npi)) +
+	                                              u(1,npi)*(dudz(0,npi)-dudx(2,npi)) +
+	                                              u(2,npi)*(dudx(1,npi)-dudy(0,npi)) );
         double scale = 0;
         for (int d = 0; d < DIM; d++)
             { scale += fabs(u(d,npi))*(fabs(dudx(d,npi)) + fabs(dudy(d,npi)) + fabs(dudz(d,npi))); }
@@ -249,6 +249,100 @@ BOOST_AUTO_TEST_CASE(DMIBulkEnergy)
         BOOST_TEST(fabs(dens[npi] - tmp_npi) <= 100*UT_TOL*scale);
 	    }
 	BOOST_TEST(fabs(dens.sum() - val_to_test) <= 100*UT_TOL*E_scale);
+    }
+
+/** sign of the bulk DMI, on a helix u = (0, cos(x), sin(x)): u.rot(u) = -1, hence a negative
+ * energy for DMI > 0. The test uses the P1 interpolation of the helix on the reference tetrahedron.
+ * */
+BOOST_AUTO_TEST_CASE(DMIBulk_sign)
+    {
+    using namespace Nodes;
+    std::vector<Nodes::Node> node;
+    dummyNodes<4>(node);
+    for (Nodes::Node &n : node)
+        { n.d[NEXT].u = Eigen::Vector3d(0, cos(n.p.x()), sin(n.p.x())); }
+
+    // carefull with indices (starting from 1)
+    Tetra::Tet t(node, 0, {1, 2, 3, 4});
+    Tetra::prm param;
+    param.DMI = 1.0;
+
+    Eigen::Matrix<double,DIM,Tetra::NPI> u, dudx, dudy, dudz;
+    t.interpolation(Nodes::get_u<NEXT>, u, dudx, dudy, dudz);
+    Eigen::Matrix<double,DIM,Tetra::NPI> rot_u = t.rot_U(dudx, dudy, dudz);
+    BOOST_TEST(t.DMIBulkEnergy(param, u, rot_u) < 0);
+    }
+
+/** consistency of the bulk DMI energy with the right hand side Lp built by Tet::integrales: the
+ * contribution of the DMI to Lp is -1/(mu0 Ms) dE/du, projected on the tangent basis (ep, eq) of
+ * each node. E is a quadratic form of the nodal magnetization, its centered difference is exact.
+ * */
+BOOST_AUTO_TEST_CASE(DMIBulk_integrales)
+    {
+    using namespace Nodes;
+    const int nbNod = 4;
+    std::vector<Nodes::Node> node;
+    dummyNodes<nbNod>(node);
+
+    unsigned sd = my_seed();
+    std::mt19937 gen(sd);
+    std::uniform_real_distribution<> distrib(0.0, 1.0);
+
+    for (Nodes::Node &n : node)
+        {
+        n.d[CURRENT].u = rand_vec3d(M_PI * distrib(gen), 2 * M_PI * distrib(gen));
+        n.setBasis(2 * M_PI * distrib(gen));
+        }
+
+    // carefull with indices (starting from 1)
+    Tetra::Tet t(node, 0, {1, 2, 3, 4});
+    Tetra::prm param;
+    param.alpha_LLG = 0.5;
+    param.A = 1.0;
+    param.Ms = 1.0/mu0;  // mu0 Ms = 1
+    param.K = 0;
+    param.K3 = 0;
+
+    const timing prm_t(1.0, 1e-3, 1e-1);
+    const AbsorbingEnds absorb;
+    auto zero_field = []() -> Eigen::Matrix<double,DIM,Tetra::NPI>
+        { return Eigen::Matrix<double,DIM,Tetra::NPI>::Zero(); };
+
+    // begin code to test
+    param.DMI = 0;
+    t.integrales(param, prm_t, zero_field, IDX_UNDEF, 0, absorb);
+    Eigen::Matrix<double,2*Tetra::N,1> Lp = -t.Lp;
+    param.DMI = 0.5 + distrib(gen);
+    t.integrales(param, prm_t, zero_field, IDX_UNDEF, 0, absorb);
+    Lp += t.Lp;
+    // end code to test
+
+    auto energy = [&t, &param]()
+        {
+        Eigen::Matrix<double,DIM,Tetra::NPI> u, dudx, dudy, dudz;
+        t.interpolation(Nodes::get_u<CURRENT>, u, dudx, dudy, dudz);
+        Eigen::Matrix<double,DIM,Tetra::NPI> rot_u = t.rot_U(dudx, dudy, dudz);
+        return t.DMIBulkEnergy(param, u, rot_u);
+        };
+    // opposite of the derivative of the energy with respect to u at node n, along dir
+    auto force = [&energy](Nodes::Node &n, const Eigen::Vector3d &dir)
+        {
+        const Eigen::Vector3d u0 = n.d[CURRENT].u;
+        n.d[CURRENT].u = u0 + dir;
+        const double E_plus = energy();
+        n.d[CURRENT].u = u0 - dir;
+        const double E_minus = energy();
+        n.d[CURRENT].u = u0;
+        return -0.5*(E_plus - E_minus);
+        };
+
+    for (int i = 0; i < Tetra::N; i++)
+        {
+        // Lp contains the projections on eq, then on ep; the tetrahedron may have permuted its nodes
+        Nodes::Node &n = node[t.ind[i]];
+        BOOST_TEST(fabs(Lp[i] - force(n, n.eq)) <= 1e-13);
+        BOOST_TEST(fabs(Lp[Tetra::N + i] - force(n, n.ep)) <= 1e-13);
+        }
     }
 
 /** test of the interfacial DMI energy: math expression of the density, and consistency with the

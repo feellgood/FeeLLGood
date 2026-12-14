@@ -65,7 +65,7 @@ $`E[\mathbf{u}]`$ is
 ```math
 \mathbf{H} = -\frac{1}{\mu_0 M_s}\,\frac{\delta E}{\delta\mathbf{u}} .
 ```
-In the code, the coefficients $`2A/(\mu_0 M_s)`$, $`2D_b/(\mu_0 M_s)`$ and $`2D_i/(\mu_0 M_s)`$
+In the code, the coefficients $`2A/(\mu_0 M_s)`$, $`-2D_b/(\mu_0 M_s)`$ and $`2D_i/(\mu_0 M_s)`$
 are `Abis`, `Dbis` and `Dbis_interf` (`Tet::integrales`).
 
 ### Finite elements
@@ -140,12 +140,12 @@ the rows of `P` (`buildMatP`) are the nodal tangent vectors `ep`, `eq`.
 
 With $`D_b`$ = `DMI_bulk`, the energy density is
 ```math
-e_b = -D_b\,\mathbf{u}\cdot(\nabla\times\mathbf{u}) .
+e_b = D_b\,\mathbf{u}\cdot(\nabla\times\mathbf{u}) .
 \qquad (1)
 ```
-The sign is opposite to the one found in most of the literature
-($`e = D\,\mathbf{m}\cdot(\nabla\times\mathbf{m})`$, as in MuMax3, for instance): a given value of
-`DMI_bulk` corresponds to the opposite value of $`D`$ in that convention.
+This is the form used in MuMax3 (with `Dbulk` = $`D_b`$) and in most of the literature: a value of
+$`D_b`$ in this convention is used as is, sign included. For instance, the helix
+$`\mathbf{u}=(0,\cos qx,\sin qx)`$ has $`e_b=-D_b\,q`$: a positive $`D_b`$ favors $`q>0`$.
 
 Using the identity
 ```math
@@ -154,15 +154,15 @@ Using the identity
 ```
 the first variation of $`E_b=\int e_b`$ is
 ```math
-\delta E_b = -2D_b\int_\Omega \delta\mathbf{u}\cdot(\nabla\times\mathbf{u})
- - D_b\oint_{\partial\Omega} \delta\mathbf{u}\cdot(\mathbf{u}\times\mathbf{n}) ,
+\delta E_b = 2D_b\int_\Omega \delta\mathbf{u}\cdot(\nabla\times\mathbf{u})
+ + D_b\oint_{\partial\Omega} \delta\mathbf{u}\cdot(\mathbf{u}\times\mathbf{n}) ,
 ```
 hence the field and, combined with exchange ($`2A\oint\delta\mathbf{u}\cdot\partial_n\mathbf{u}`$),
 the natural boundary condition:
 ```math
-\mathbf{H}_b = \frac{2D_b}{\mu_0 M_s}\,\nabla\times\mathbf{u},
+\mathbf{H}_b = -\frac{2D_b}{\mu_0 M_s}\,\nabla\times\mathbf{u},
 \qquad
-2A\,\partial_n\mathbf{u} = D_b\,\mathbf{u}\times\mathbf{n}\quad\text{on }\partial\Omega .
+2A\,\partial_n\mathbf{u} = -D_b\,\mathbf{u}\times\mathbf{n}\quad\text{on }\partial\Omega .
 \qquad (2)
 ```
 The code never uses the field (2) to build the right-hand side (see section 5), only to compute
@@ -171,7 +171,7 @@ $`\mathbf{u}\cdot\mathbf{H}_b`$.
 ### Right-hand side
 
 The discrete energy of the element is
-$`E_K = -D_b\sum_g w_g\,\mathbf{u}_g\cdot(\nabla\times\mathbf{u})`$, with
+$`E_K = D_b\sum_g w_g\,\mathbf{u}_g\cdot(\nabla\times\mathbf{u})`$, with
 $`\nabla\times\mathbf{u}=\sum_j\nabla a_j\times\mathbf{u}_j`$. Its derivative with respect to the
 nodal vector $`\mathbf{u}_i`$ is
 ```math
@@ -180,16 +180,16 @@ nodal vector $`\mathbf{u}_i`$ is
 ```
 (the second term comes from $`\mathbf{u}\cdot(\nabla a_i\times\mathbf{u}_i) = \mathbf{u}_i\cdot(\mathbf{u}\times\nabla a_i)`$), so
 ```math
-\mathbf{B}_i = \frac{D_b}{\mu_0 M_s}\sum_g w_g\,\big[a_i\,\nabla\times\mathbf{u} + \mathbf{u}\times\nabla a_i\big]_g .
+\mathbf{B}_i = -\frac{D_b}{\mu_0 M_s}\sum_g w_g\,\big[a_i\,\nabla\times\mathbf{u} + \mathbf{u}\times\nabla a_i\big]_g .
 \qquad (3)
 ```
 This is the weak form
 ```math
-\int\mathbf{H}_b\cdot\mathbf{w} \simeq \frac{D_b}{\mu_0 M_s}\int\big[\mathbf{w}\cdot(\nabla\times\mathbf{u})+\mathbf{u}\cdot(\nabla\times\mathbf{w})\big]
+\int\mathbf{H}_b\cdot\mathbf{w} \simeq -\frac{D_b}{\mu_0 M_s}\int\big[\mathbf{w}\cdot(\nabla\times\mathbf{u})+\mathbf{u}\cdot(\nabla\times\mathbf{w})\big]
 ```
 with $`\mathbf{w}=a_i\mathbf{e}_d`$, obtained from (2) by integration by parts without its
 boundary term (see section 5). Implementation (`Tet::DMI_bulk_BE`, called with
-`cst = 0.5*Dbis` $`=D_b/(\mu_0 M_s)`$, and `rot_U` from `Tet::rot_U`):
+`cst = 0.5*Dbis` $`=-D_b/(\mu_0 M_s)`$, and `rot_U` from `Tet::rot_U`):
 ```cpp
 BE.col(i) += c_w *(ai*rot_U.col(npi) + U.col(npi).cross(da.row(i)));   // c_w = cst*weight[npi]
 ```
@@ -199,11 +199,11 @@ BE.col(i) += c_w *(ai*rot_U.col(npi) + U.col(npi).cross(da.row(i)));   // c_w = 
 Differentiating (3) with respect to $`\mathbf{u}_j`$, with $`[\mathbf{g}]_\times`$ the matrix of
 $`\mathbf{x}\mapsto\mathbf{g}\times\mathbf{x}`$:
 ```math
-\frac{\partial\mathbf{B}_i}{\partial\mathbf{u}_j} = \frac{D_b}{\mu_0 M_s}\sum_g w_g\,
+\frac{\partial\mathbf{B}_i}{\partial\mathbf{u}_j} = -\frac{D_b}{\mu_0 M_s}\sum_g w_g\,
  \big[a_i\nabla a_j - a_j\nabla a_i\big]_\times ,
 \qquad
 \mathbf{K}_{ij} = -\frac{\partial\mathbf{B}_i}{\partial\mathbf{u}_j}
- = -\frac{D_b}{\mu_0 M_s}\sum_g w_g\,[\mathbf{g}_{ij}]_\times ,
+ = \frac{D_b}{\mu_0 M_s}\sum_g w_g\,[\mathbf{g}_{ij}]_\times ,
 \qquad \mathbf{g}_{ij} = a_i\nabla a_j - a_j\nabla a_i .
 \qquad (4)
 ```
@@ -222,10 +222,10 @@ AE(    i,   N+j) -= D[IDX_Z];   AE(  N+i,     j) += D[IDX_Z];
 
 `Tet::calc_uH_DMI_bulk(Dbis, U, rot_U)` returns, at each Gauss point,
 ```math
-\mathbf{u}\cdot\mathbf{H}_b = \frac{2D_b}{\mu_0 M_s}\,\mathbf{u}\cdot(\nabla\times\mathbf{u}) = -\frac{2e_b}{\mu_0 M_s} .
+\mathbf{u}\cdot\mathbf{H}_b = -\frac{2D_b}{\mu_0 M_s}\,\mathbf{u}\cdot(\nabla\times\mathbf{u}) = -\frac{2e_b}{\mu_0 M_s} .
 ```
 `Tet::DMIBulkEnergy` reuses it with `Dbis` replaced by $`D_b`$:
-`-weight.dot(calc_uH_DMI_bulk(param.DMI, u, rot_u))` $`=\sum_g w_g\,e_b`$.
+`weight.dot(calc_uH_DMI_bulk(param.DMI, u, rot_u))` $`=\sum_g w_g\,e_b`$.
 
 ## 4. Interfacial DMI
 
@@ -320,7 +320,7 @@ row node $`i`$ to the column node $`j`$ is
 \mathbf{K}_{ij} = \frac{D_i}{\mu_0 M_s}\sum_g w_g\,\big(\mathbf{g}_{ij}\,\mathbf{e}_n^T - \mathbf{e}_n\,\mathbf{g}_{ij}^T\big)
 = \frac{D_i}{\mu_0 M_s}\sum_g w_g\,[\mathbf{e}_n\times\mathbf{g}_{ij}]_\times ,
 ```
-to be compared with $`-\frac{D_b}{\mu_0 M_s}\sum_g w_g\,[\mathbf{g}_{ij}]_\times`$ for the bulk DMI (4).
+to be compared with $`\frac{D_b}{\mu_0 M_s}\sum_g w_g\,[\mathbf{g}_{ij}]_\times`$ for the bulk DMI (4).
 Each block is antisymmetric and $`\mathbf{K}_{ji}=\mathbf{K}_{ij}^T`$ since
 $`\mathbf{g}_{ji}=-\mathbf{g}_{ij}`$: $`\mathbf{K}`$ is symmetric. For
 $`\mathbf{e}_n=\mathbf{e}_z`$, the only non-zero entries are
@@ -434,13 +434,13 @@ $`\lambda`$ restores positivity, thanks to the pointwise bound
 for any vector field $`\mathbf{v}`$, with $`|\nabla\mathbf{v}|^2=\sum_{k,d}(\partial_k v_d)^2`$.
 
 **Proof of (9).** $`e_b+e_i = \mathbf{v}\cdot\mathbf{q}`$ with
-$`\mathbf{q} = -D_b\,\nabla\times\mathbf{v} + D_i\,(\partial_x v_z,\ \partial_y v_z,\ -\partial_x v_x-\partial_y v_y)`$,
+$`\mathbf{q} = D_b\,\nabla\times\mathbf{v} + D_i\,(\partial_x v_z,\ \partial_y v_z,\ -\partial_x v_x-\partial_y v_y)`$,
 so $`|e_b+e_i|\le|\mathbf{v}|\,|\mathbf{q}|`$. The components of $`\mathbf{q}`$ are
 ```math
 \begin{aligned}
-q_x &= D_b\,\partial_z v_y + \big(D_i\,\partial_x v_z - D_b\,\partial_y v_z\big),\\
-q_y &= -D_b\,\partial_z v_x + \big(D_b\,\partial_x v_z + D_i\,\partial_y v_z\big),\\
-q_z &= -D_b\,(\partial_x v_y - \partial_y v_x) - D_i\,(\partial_x v_x + \partial_y v_y).
+q_x &= -D_b\,\partial_z v_y + \big(D_i\,\partial_x v_z + D_b\,\partial_y v_z\big),\\
+q_y &= D_b\,\partial_z v_x + \big(-D_b\,\partial_x v_z + D_i\,\partial_y v_z\big),\\
+q_z &= D_b\,(\partial_x v_y - \partial_y v_x) - D_i\,(\partial_x v_x + \partial_y v_y).
 \end{aligned}
 ```
 The two terms in parentheses form a rotation of $`(\partial_x v_z,\partial_y v_z)`$ scaled by
@@ -454,7 +454,7 @@ q_z^2 \le 2\,(D_b^2+D_i^2)\,\big((\partial_x v_x)^2+(\partial_y v_y)^2+(\partial
 ```
 These three groups of derivatives are disjoint, so
 $`|\mathbf{q}|^2\le 2\,(D_b^2+D_i^2)\,|\nabla\mathbf{v}|^2`$. The bound is sharp. For instance,
-with $`\mathbf{v}`$ along $`\mathbf{e}_z`$ at a point, $`\partial_x v_y=-\partial_y v_x\propto -D_b`$
+with $`\mathbf{v}`$ along $`\mathbf{e}_z`$ at a point, $`\partial_x v_y=-\partial_y v_x\propto D_b`$
 and $`\partial_x v_x=\partial_y v_y\propto -D_i`$, all the other derivatives being zero, there is
 equality. (A numerical maximization over all directions of $`\mathbf{v}`$ gives the same constant.) ∎
 
@@ -518,6 +518,11 @@ The unit tests use random magnetizations on a reference tetrahedron:
     and checks that the energy is unchanged and that `BE` is rotated.
 - `ut_energy.cpp`:
   - `DMIBulkEnergy` checks the bulk energy density;
+  - `DMIBulk_sign` checks that the bulk energy of a helix with $`q>0`$ is negative for a positive
+    $`D_b`$;
+  - `DMIBulk_integrales` checks that the contribution of the bulk DMI to the right-hand side `Lp`
+    of `Tet::integrales` is $`-\frac{1}{\mu_0 M_s}\frac{\partial E_K}{\partial\mathbf{u}_i}`$
+    projected on the tangent basis, which ties the sign of the field to the sign of the energy;
   - `DMIInterfEnergy` checks the interfacial density for a random normal, and
     $`E_K=-\frac{\mu_0 M_s}{2}\sum_i\mathbf{u}_i\cdot\mathbf{B}_i`$, which ties the sign of the
     field to the sign of the energy.
@@ -556,6 +561,3 @@ The general normal was checked on this example in two ways (100 ps of relaxation
   varying normal would add terms in $`\nabla\mathbf{e}_n`$ to the field).
 - Both DMI are volume terms, with constant coefficients in each region. There is no DMI between
   regions, and no surface DMI on a mesh surface.
-- The sign convention of the bulk DMI (1) is opposite to the most common one: to use a value of
-  $`D`$ from the literature, change its sign. The interfacial DMI (5), with its normal oriented
-  from the ferromagnet towards the heavy metal, follows the usual convention.

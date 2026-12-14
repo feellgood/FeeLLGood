@@ -89,7 +89,7 @@ struct prm
     std::string regName; /**< region name */
     double alpha_LLG;    /**< \f$ \alpha \f$ damping parameter, dimensionless */
     double A;            /**< exchange constant stiffness in [Joule per meter] = kg m^1 s^-2 */
-    double DMI;          /**< DMI bulk in J m^-2 */
+    double DMI;          /**< DMI bulk in J m^-2, energy density DMI*dot(u,rot(u)) */
     double DMI_interf_D;         /**< interfacial DMI constant in J m^-1 (settings key
                                    DMI_interfacial.D) */
     double DMI_interf_thickness; /**< thickness of the magnetic layer in m (settings key
@@ -279,11 +279,12 @@ public:
     Eigen::Matrix<double,N,1> calcOffDiagBlock(const Nodes::index idx) const;
 
 
-    /** computes off diagonal DMI bulk contributions and add them to matrix AE */
+    /** computes off diagonal DMI bulk contributions and add them to matrix AE,
+     * DMIbulk_bis is -2 DMI/(mu0 Ms) */
     void DMI_bulk_OffDiag(timing const &prm_t, const double DMIbulk_bis,
                           Eigen::Ref<Eigen::Matrix<double,3*N,3*N>> AE) const;
 
-    /** add DMI bulk contribution to BE */
+    /** add DMI bulk contribution to BE, cst is -DMI/(mu0 Ms) */
     void DMI_bulk_BE(const double cst,
 			         Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
                      Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_U,
@@ -324,7 +325,8 @@ public:
                                                Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dUdz) const;
 
     /**
-    DMI bulk contribution to dot(u,Heff): return Dbis*dot(magnetization,rot(magnetization))
+    DMI bulk contribution to dot(u,Heff): return Dbis*dot(magnetization,rot(magnetization)),
+    with Dbis = -2 DMI/(mu0 Ms)
     */
     Eigen::Matrix<double,NPI,1> calc_uH_DMI_bulk(const double Dbis,
                                                  Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> U,
@@ -379,7 +381,7 @@ public:
                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudy,
                           Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> dudz) const;
 
-    /** DMI bulk energy of the tetrahedron */
+    /** DMI bulk energy of the tetrahedron, of density DMI*dot(u,rot(u)) */
 	double DMIBulkEnergy(const Tetra::prm &param,
 	                     Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u,
                          Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_u) const;

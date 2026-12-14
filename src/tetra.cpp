@@ -146,7 +146,7 @@ void Tet::DMI_bulk_BE(const double cst,
         Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> U,
         Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> rot_U,
         Eigen::Ref<Eigen::Matrix<double,DIM,N>> BE) const
-    {//cst is DMI_bulk/(mu0*Ms)
+    {//cst is -DMI_bulk/(mu0*Ms)
     for (int npi = 0; npi<NPI; npi++)
         {
         const double c_w = cst * weight[npi];
@@ -334,7 +334,7 @@ void Tet::integrales(Tetra::prm const &param, timing const &prm_t,
     {
     const double Ms = param.Ms;
     const double Abis = 2.0 * param.A / (mu0*Ms);
-    const double Dbis = 2.0 * param.DMI / (mu0*Ms);
+    const double Dbis = -2.0 * param.DMI / (mu0*Ms); // bulk DMI: e = D u.rot(u), H = Dbis rot(u)
     const double Dbis_interf = 2.0 * param.DMI_interf / (mu0*Ms);
     const double s_dt = THETA * prm_t.get_dt();  // reduced time step, theta from theta scheme in config.h.in
     // to be sure lambda is strictly superior to 0.5*(sq(DMI_bulk) + sq(DMI_interf))/sq(A)
@@ -474,8 +474,8 @@ double Tet::exchangeEnergy(const Tetra::prm &param,
 double Tet::DMIBulkEnergy(const Tetra::prm &param,
 			              Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u,
 			              Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> rot_u) const
-	{// DMI bulk constant is already in the return value of calc_uH_DMI_bulk
-    return -weight.dot(calc_uH_DMI_bulk(param.DMI,u,rot_u));
+	{// e = D u.rot(u): value of calc_uH_DMI_bulk for Dbis = D
+    return weight.dot(calc_uH_DMI_bulk(param.DMI,u,rot_u));
     }
 
 double Tet::DMIInterfEnergy(const Tetra::prm &param,
