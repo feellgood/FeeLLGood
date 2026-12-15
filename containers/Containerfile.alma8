@@ -1,0 +1,177 @@
+# Containerfile.alma8: feeLLGood image based on AlmaLinux 8.
+#
+# Build: podman build -t feellgood:alma8 -f containers/Containerfile.alma8
+# Run:   podman run --rm -v "$PWD:/workspace:Z" feellgood:alma8 feellgood settings.json
+#
+# The source code of feeLLGood is downloaded from GitHub, not taken from the build context.
+# See dev-notes/alma8_container.md for the installation and usage instructions.
+
+########################################################################
+# First stage: build the libraries and feeLLGood, install in /opt/feellgood.
+
+FROM docker.io/library/almalinux:8 AS builder
+
+# gcc-toolset-12: feeLLGood uses the C++17 parallel algorithms, which are missing from the system
+# compiler (GCC 8.5).
+RUN dnf -y install dnf-plugins-core epel-release && \
+    dnf config-manager --set-enabled powertools && \
+    dnf -y install \
+        cmake \
+        gcc-toolset-12-gcc-c++ \
+        git \
+        make \
+        python3.12 \
+        tar \
+        wget \
+        xz \
+        yaml-cpp-devel && \
+    dnf clean all
+
+ENV PREFIX=/opt/feellgood
+# Same effect as "scl enable gcc-toolset-12", for all the following commands.
+ENV PATH=/opt/rh/gcc-toolset-12/root/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+WORKDIR /tmp/build
+
+# ANN 1.1.2. Only the library is built.
+RUN set -eux; \
+    wget -nv https://www.cs.umd.edu/~mount/ANN/Files/1.1.2/ann_1.1.2.tar.gz; \
+    tar xzf ann_1.1.2.tar.gz; \
+    cd ann_1.1.2; \
+    sed -i 's/CFLAGS =.* -O3/& -std=c++98/' Make-config; \
+    make -C src linux-g++; \
+    mkdir -p "$PREFIX/lib"; \
+    cp lib/libANN.a "$PREFIX/lib/libann.a"; \
+    cp --parents include/ANN/ANN.h "$PREFIX/"
+
+# GMSH 4.8.4. Only the shared library, without its optional dependencies.
+RUN set -eux; \
+    wget -nv https://gmsh.info/src/gmsh-4.8.4-source.tgz; \
+    tar xzf gmsh-4.8.4-source.tgz; \
+    cmake -S gmsh-4.8.4-source -B gmsh-build \
+        -DDEFAULT=0 \
+        -DENABLE_BUILD_SHARED=1 \
+        -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+        -DCMAKE_INSTALL_LIBDIR=lib; \
+    make -C gmsh-build -j "$(nproc)"; \
+    make -C gmsh-build install/strip
+
+# Eigen 3.4.0 (header only): feeLLGood needs at least 3.4, AlmaLinux 8 provides 3.3.4.
+RUN set -eux; \
+    wget -nv https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz; \
+    tar xzf eigen-3.4.0.tar.gz; \
+    cmake -S eigen-3.4.0 -B eigen-build \
+        -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+        -DBUILD_TESTING=OFF \
+        -DEIGEN_BUILD_DOC=OFF; \
+    make -C eigen-build install
+
+# Duktape 2.7.0: the version of EPEL (2.2.0) lacks globalThis, used by feeLLGood.
+RUN set -eux; \
+    wget -nv https://duktape.org/duktape-2.7.0.tar.xz; \
+    tar xJf duktape-2.7.0.tar.xz; \
+    make -C duktape-2.7.0 -f Makefile.sharedlibrary INSTALL_PREFIX="$PREFIX"; \
+    make -C duktape-2.7.0 -f Makefile.sharedlibrary INSTALL_PREFIX="$PREFIX" install
+
+# oneTBB 2021.13: the TBB 2018 package of AlmaLinux 8 has no TBBConfig.cmake. feeLLGood would not
+# find it, and would silently be built without its parallel mode.
+RUN set -eux; \
+    wget -nv -O oneTBB-2021.13.0.tar.gz \
+        https://github.com/oneapi-src/oneTBB/archive/refs/tags/v2021.13.0.tar.gz; \
+    tar xzf oneTBB-2021.13.0.tar.gz; \
+    cmake -S oneTBB-2021.13.0 -B tbb-build \
+        -DTBB_TEST=OFF \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+        -DCMAKE_INSTALL_LIBDIR=lib; \
+    make -C tbb-build -j "$(nproc)"; \
+    make -C tbb-build install
+
+# Target processor (GCC option -march). The default only needs SSE4.2: the image runs on processors
+# without AVX. x86-64-v3 needs AVX2 and FMA. "native" is only safe if the image runs on the machine
+# that built it.
+ARG FEELLGOOD_MARCH=x86-64-v2
+
+# ScalFMM: same revision and same patches as ci-tests/install-dependencies.sh. In addition, the
+# vector instructions are those of the target processor: GetCpuInfos() would select the ones of the
+# build machine.
+RUN set -eux; \
+    sha1=22b9e4f6cf4ea721d71198a71e3f5d2c5ae5e7cc; \
+    wget -nv "https://gitlab.inria.fr/solverstack/ScalFMM/-/archive/$sha1/ScalFMM-$sha1.tar.gz"; \
+    tar xzf "ScalFMM-$sha1.tar.gz"; \
+    cd "ScalFMM-$sha1"; \
+    sed -i 's/memcpy/if (nbParticles != 0) memcpy/' Src/Components/FBasicParticleContainer.hpp; \
+    sed -Ei 's/(required .VERSION) 2.8.3/\1 3.5/' CMakeLists.txt; \
+    sed -i 's/OPENMP_CXX_FOUND/OPENMP_FOUND OR OPENMP_CXX_FOUND/' CMakeLists.txt; \
+    sed -i "s/-march=native/-march=$FEELLGOOD_MARCH/; s/-mtune=native/-mtune=generic/" CMakeLists.txt; \
+    has() { g++ "-march=$FEELLGOOD_MARCH" -dM -E -x c++ /dev/null | grep -qw "$1" && echo ON || echo OFF; }; \
+    sed -i "s/^GetCpuInfos()/set(CPUOPTION_SSE3 $(has __SSE3__))\nset(CPUOPTION_AVX $(has __AVX__))/" \
+        CMakeLists.txt; \
+    grep '^set(CPUOPTION_' CMakeLists.txt; \
+    cd Build; \
+    cmake .. -DSCALFMM_BUILD_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX="$PREFIX"; \
+    make -j "$(nproc)"; \
+    make install
+
+# Branch, tag or commit of feeLLGood to build.
+ARG FEELLGOOD_REF=master
+
+# The gmsh executable is removed: built without mesher, it would hide the one of the Python module.
+# The change of -march is hidden from git, or else the version number would end with "-dirty".
+# The option -L is needed for ANN, which is linked by its name only (-lann). As cmake then considers
+# $PREFIX/lib as a system directory, the RPATH of the libraries has to be explicit.
+RUN set -eux; \
+    git clone https://github.com/feellgood/FeeLLGood.git; \
+    cd FeeLLGood; \
+    git checkout "$FEELLGOOD_REF"; \
+    grep -q -e '-march=native' src/CMakeLists.txt; \
+    git update-index --assume-unchanged src/CMakeLists.txt; \
+    sed -i "s/-march=native/-march=$FEELLGOOD_MARCH/" src/CMakeLists.txt; \
+    cmake . \
+        -DCMAKE_PREFIX_PATH="$PREFIX" \
+        -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+        -DCMAKE_EXE_LINKER_FLAGS="-L$PREFIX/lib" \
+        -DCMAKE_INSTALL_RPATH="$PREFIX/lib" \
+        -DCMAKE_REQUIRE_FIND_PACKAGE_TBB=ON; \
+    make -j "$(nproc)"; \
+    make install; \
+    rm "$PREFIX/bin/gmsh"; \
+    mkdir -p "$PREFIX/share/feellgood"; \
+    rm examples/feellgood; \
+    cp -r examples "$PREFIX/share/feellgood/"
+
+########################################################################
+# Second stage: the image itself, without the compilers and the sources.
+
+FROM docker.io/library/almalinux:8
+
+LABEL description="feeLLGood micromagnetic solver on AlmaLinux 8"
+LABEL website="https://feellgood.neel.cnrs.fr/"
+
+RUN dnf -y install epel-release && \
+    dnf -y install \
+        libgomp \
+        mesa-libGLU \
+        libXcursor \
+        libXft \
+        libXinerama \
+        python3.12 \
+        python3.12-pip \
+        yaml-cpp && \
+    dnf clean all
+
+# Python modules used by the feellgood module and by the command line tools (fg-*). The graphical
+# tools fg-3D and fg-configurator need more modules and a display: they do not work in this image.
+# The X11 and OpenGL libraries above are required by the gmsh module, even without display.
+RUN python3.12 -m pip install --no-cache-dir numpy gmsh h5py matplotlib meshio vtk && \
+    ln -s /usr/bin/python3.12 /usr/local/bin/python
+
+COPY --from=builder /opt/feellgood/bin /opt/feellgood/bin
+COPY --from=builder /opt/feellgood/lib /opt/feellgood/lib
+COPY --from=builder /opt/feellgood/share/feellgood /opt/feellgood/share/feellgood
+
+ENV PATH=/opt/feellgood/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV PYTHONPATH=/opt/feellgood/lib/python3.12/site-packages
+
+WORKDIR /workspace
+CMD ["/bin/bash"]
