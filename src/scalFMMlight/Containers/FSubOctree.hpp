@@ -361,7 +361,20 @@ public:
             Parent::newLeafInserted( int(arrayIndex) , index, host);
             }
         // add particle to leaf list
-        this->leafs[arrayIndex]->push(inParticlePosition, args... );
+        if constexpr(sizeof...(Args) >= 2)
+            {
+            auto tup = std::forward_as_tuple(std::forward<Args>(args)...); // to avoid a copy
+
+            FParticleType type = std::get<0>(tup);
+            const FSize idx = std::get<1>(tup);
+            if (type == FParticleType::FParticleTypeTarget)
+                { this->leafs[arrayIndex]->pushTarget(inParticlePosition, idx); }
+            else if constexpr(sizeof...(Args) == 3) // (type == FParticleType::FParticleTypeSource)
+                {
+                const FReal chargeValue = std::get<2>(tup);
+                this->leafs[arrayIndex]->pushSource(inParticlePosition, idx, chargeValue);
+                }
+            }
         }
 
     /**

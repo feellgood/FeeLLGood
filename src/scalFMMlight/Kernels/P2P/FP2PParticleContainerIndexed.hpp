@@ -66,25 +66,32 @@ public:
    */
     std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & getPositions() const {return positions;}
 
-    /** Push to fill both position and corresponding index, called by FSimpleLeaf
-     * Should have a particle position, index and might be followed by charges
+    /** Push to fill both position and corresponding index, called by FTypedLeaf
+     * @param inParticlePosition the particle position
+     * @param index index of the particle 
      */
-    template<typename... Args>
-    void push(const Eigen::Vector<FReal,Nodes::DIM>& inParticlePosition, const FSize index, Args&&... args)
-        {
-        increaseSizeIfNeeded();
-        if constexpr (sizeof...(Args) == 1)
-            {
-            auto tup = std::forward_as_tuple(std::forward<Args>(args)...); // to avoid a copy
-            values.push_back( std::get<0>(tup) );
-            }
-        // insert particle data
-        positions.push_back(inParticlePosition);
-        // insert attribute data
-        nbParticles += 1;
-        indexes.push_back(index);
-        }
-    
+    void pushTarget(const Eigen::Vector<FReal,Nodes::DIM>& inParticlePosition, const FSize index)
+    {
+    increaseSizeIfNeeded();
+    positions.push_back(inParticlePosition);
+    nbParticles += 1;
+    indexes.push_back(index);
+    }
+
+    /** Push to fill both position and corresponding index, called by FTypedLeaf
+     * @param inParticlePosition the particle position
+     * @param index index of the particle 
+     * @param chargeValue the source charge value
+     */
+    void pushSource(const Eigen::Vector<FReal,Nodes::DIM>& inParticlePosition, const FSize index, const FReal chargeValue)
+    {
+    increaseSizeIfNeeded();
+    values.push_back(chargeValue);
+    positions.push_back(inParticlePosition);
+    nbParticles += 1;
+    indexes.push_back(index);
+    }
+
     /** setter for the charge */
     inline void setChargeValue(const int idx,const FReal value) {values[idx] = value;}
 

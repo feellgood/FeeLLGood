@@ -6,15 +6,15 @@
 #include "../../node.h"
 #include "./FParticleType.hpp"
 
+typedef size_t FSize;
+
 /**
 * @author Berenger Bramas (berenger.bramas@inria.fr)
 * @class FTypedLeaf
 * @brief
 * Please read the license
-* This class is used to enable the use of typed particles
-* (source XOR target) or simple system (source AND target).
-*
-* Particles should be typed to enable targets/sources difference.
+* This class is used to store particles
+* Particle type is known by the caller to enable targets/sources difference.
 */
 template<class FReal, class ContainerClass>
 class FTypedLeaf
@@ -26,23 +26,24 @@ class FTypedLeaf
     ContainerClass targets;
 
 public:
-    /** do-nothing destructor */
-    ~FTypedLeaf(){}
-
     /**
-     * To add a new particle in the leaf
+     * To add a new target particle in the leaf
      * @param inParticlePosition the position of the new particle
-     * @param type to know if it is a target
-     * @param args followed by other param given by the user (variadic template)
+     * @param idx the particle index
      */
-    template<typename... Args>
-    void push(const Eigen::Vector<FReal,Nodes::DIM>& inParticlePosition, const FParticleType type, Args ... args)
-        {
-        if(type == FParticleType::FParticleTypeTarget) targets.push(inParticlePosition, args...);
-        else sources.push(inParticlePosition, args...);
-        }
+    inline void pushTarget(const Eigen::Vector<FReal,Nodes::DIM>& inParticlePosition, const FSize idx)
+        { targets.pushTarget(inParticlePosition,idx); }
 
     /**
+     * To add a new source particle in the leaf
+     * @param inParticlePosition the position of the new particle
+     * @param idx contains the particle index
+     * @param chargeValue the charge value
+     */
+   inline void pushSource(const Eigen::Vector<FReal,Nodes::DIM>& inParticlePosition, const FSize idx, const FReal chargeValue)
+        { sources.pushSource(inParticlePosition,idx,chargeValue); }
+
+   /**
     * To get all the sources in a leaf
     * @return a pointer to the list of particles that are sources
     */
@@ -53,7 +54,6 @@ public:
     * @return a pointer to the list of particles that are targets
     */
     ContainerClass* getTargets() { return &this->targets; }
-
 };
 
 #endif //FTYPEDLEAF_HPP
