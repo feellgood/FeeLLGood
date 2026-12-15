@@ -33,24 +33,19 @@ const int SizeSubLevels = 3;  /**< maximal size of the sub levels */
 using FReal = double; /**< parameter of scalfmm templates, all computations are made in double
                         precision */
 
-typedef FRotationCell<FReal,P> CellClass; /**< convenient typedef for the definition of cell type */
+using CellClass = FRotationCell<FReal,P>; /**< cell type */
 
-typedef FP2PParticleContainerIndexed<FReal>
-        ContainerClass; /**< convenient typedef for the definition of container */
+using ContainerClass = FP2PParticleContainerIndexed<FReal>; /**< source and target container */
 
-typedef FTypedLeaf<FReal, ContainerClass>
-        LeafClass; /**< convenient typedef for the definition of leaf  */
+using LeafClass = FTypedLeaf<FReal>; /**< typed leaf */
 
-typedef FOctree<FReal, CellClass, ContainerClass, LeafClass>
-        OctreeClass; /**< convenient typedef for the definition of the octree */
+using OctreeClass = FOctree<FReal, CellClass, ContainerClass, LeafClass>; /**< the octree */
 
-typedef FRotationKernel<FReal, CellClass, ContainerClass, P>
-        KernelClass; /**< convenient typedef for the kernel */
+using KernelClass = FRotationKernel<FReal, CellClass, ContainerClass, P>; /**< the kernel */
 
-typedef FFmmAlgorithmThreadTsm<OctreeClass, CellClass, ContainerClass, KernelClass, LeafClass>
-        FmmClass; /**< convenient typedef for the algorithm */
+using FmmClass = FFmmAlgorithmThreadTsm<OctreeClass, CellClass, ContainerClass, KernelClass, LeafClass>; /**< the fast multipole algorithm */
 
-const double boxWidth = 2.01;              /**< bounding box max dimension */
+const double boxWidth = 2.01; /**< bounding box max dimension */
 
 const Eigen::Vector<FReal,Nodes::DIM> boxCenter(0., 0., 0.); /**< center of the bounding box */
 

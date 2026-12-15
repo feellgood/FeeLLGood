@@ -350,7 +350,8 @@ public:
     */
     template<typename... Args>
     void insert(const MortonIndex index, const std::array<int,Nodes::DIM> & host,
-                const int inTreeHeight,const Eigen::Vector<FReal,Nodes::DIM> & inParticlePosition, Args... args)
+                const int inTreeHeight,const Eigen::Vector<FReal,Nodes::DIM> & inParticlePosition,
+                Args&&... args)
         {
         // Get the morton index for the leaf level
         const MortonIndex arrayIndex = Parent::getLeafIndex(index,inTreeHeight);
@@ -361,19 +362,15 @@ public:
             Parent::newLeafInserted( int(arrayIndex) , index, host);
             }
         // add particle to leaf list
-        if constexpr(sizeof...(Args) >= 2)
+        auto tup = std::forward_as_tuple(std::forward<Args>(args)...); // to avoid a copy
+        //const FParticleType type_p = std::get<0>(tup); we don't need it ;-D
+        const FSize idx = std::get<1>(tup);
+        if constexpr (sizeof...(Args) == 2)
+            { this->leafs[arrayIndex]->pushTarget(inParticlePosition, idx); }
+        else
             {
-            auto tup = std::forward_as_tuple(std::forward<Args>(args)...); // to avoid a copy
-
-            FParticleType type = std::get<0>(tup);
-            const FSize idx = std::get<1>(tup);
-            if (type == FParticleType::FParticleTypeTarget)
-                { this->leafs[arrayIndex]->pushTarget(inParticlePosition, idx); }
-            else if constexpr(sizeof...(Args) == 3) // (type == FParticleType::FParticleTypeSource)
-                {
-                const FReal chargeValue = std::get<2>(tup);
-                this->leafs[arrayIndex]->pushSource(inParticlePosition, idx, chargeValue);
-                }
+            const FReal chargeValue = std::get<2>(tup);
+            this->leafs[arrayIndex]->pushSource(inParticlePosition, idx, chargeValue);
             }
         }
 

@@ -4,8 +4,6 @@
 
 #include <vector>
 
-#include "../../Components/FParticleType.hpp"
-
 typedef size_t FSize;
 
 /** container for indexed particles */

@@ -4,9 +4,7 @@
 
 #include <eigen3/Eigen/Dense>
 #include "../../node.h"
-#include "./FParticleType.hpp"
-
-typedef size_t FSize;
+#include "../Kernels/P2P/FP2PParticleContainerIndexed.hpp"
 
 /**
 * @author Berenger Bramas (berenger.bramas@inria.fr)
@@ -16,14 +14,14 @@ typedef size_t FSize;
 * This class is used to store particles
 * Particle type is known by the caller to enable targets/sources difference.
 */
-template<class FReal, class ContainerClass>
+template<class FReal>
 class FTypedLeaf
 {
-    /** The sources containers */
-    ContainerClass sources;
+    /** The sources container */
+    FP2PParticleContainerIndexed<FReal> sources;
 
-    /** The targets containers */
-    ContainerClass targets;
+    /** The targets container */
+    FP2PParticleContainerIndexed<FReal> targets;
 
 public:
     /**
@@ -45,15 +43,13 @@ public:
 
    /**
     * To get all the sources in a leaf
-    * @return a pointer to the list of particles that are sources
-    */
-    ContainerClass* getSrc() { return &this->sources; }
+    * @return a pointer to the container of source particles */
+    FP2PParticleContainerIndexed<FReal>* getSrc() { return &this->sources; }
 
     /**
     * To get all the target in a leaf
-    * @return a pointer to the list of particles that are targets
-    */
-    ContainerClass* getTargets() { return &this->targets; }
+    * @return a pointer to the container of target particles */
+    FP2PParticleContainerIndexed<FReal>* getTargets() { return &this->targets; }
 };
 
 #endif //FTYPEDLEAF_HPP
