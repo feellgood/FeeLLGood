@@ -18,7 +18,7 @@ COPY . FeeLLGood
 
 # Compile and install
 RUN cd FeeLLGood && \
-    sed -i 's/-march=native/-mavx2/' CMakeLists.txt && \
+    sed -i 's/-march=native/-mavx2/' src/CMakeLists.txt && \
     cmake . && make -j $(nproc) && make install
 
 # Remove build artefacts and source code
