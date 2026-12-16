@@ -1,4 +1,4 @@
-FROM ubuntu:22.04
+FROM ubuntu:26.04
 
 LABEL description="This is an experimental image for running feeLLGood"
 LABEL website="https://feellgood.neel.cnrs.fr/"
