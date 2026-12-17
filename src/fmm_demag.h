@@ -2,26 +2,27 @@
 #define FMM_DEMAG_H
 
 /** \file fmm_demag.h
-\brief this header is the interface to scalfmm. Its purpose is to prepare an octree for the
+\brief this header is the interface to scalFMMlight. Its purpose is to prepare an octree for the
 application of the fast multipole algorithm, and to compute the scalar magnetic potential and the
 demagnetizing field.
 */
 
-#include "Components/FParticleType.hpp"
-#include "Components/FTypedLeaf.hpp"
-#include "Containers/FOctree.hpp"
-#include "Core/FFmmAlgorithmThreadTsm.hpp"
-#include "Kernels/P2P/FP2PParticleContainerIndexed.hpp"
-#include "Kernels/Rotation/FRotationCell.hpp"
-#include "Kernels/Rotation/FRotationKernel.hpp"
+#include "scalFMMlight/Components/FParticleType.hpp"
+#include "scalFMMlight/Components/FTypedLeaf.hpp"
+#include "scalFMMlight/Containers/FOctree.hpp"
+#include "scalFMMlight/Core/FFmmAlgorithmThreadTsm.hpp"
+#include "scalFMMlight/Kernels/P2P/FP2PParticleContainerIndexed.hpp"
+#include "scalFMMlight/Kernels/Rotation/FRotationCell.hpp"
+#include "scalFMMlight/Kernels/Rotation/FRotationKernel.hpp"
 
 #include <memory>
 
+#include "config.h"
 #include "mesh.h"
 #include "octree_height.h"
 
 /** \namespace scal_fmm
-to grab altogether the templates and functions using scalfmm for the computation of the demag field
+to grab altogether the templates and functions using scalFMMlight for the computation of the demag field
 */
 
 namespace scal_fmm
@@ -29,30 +30,24 @@ namespace scal_fmm
 const int P = 9;              /**< truncation of the spherical harmonics series */
 const int SizeSubLevels = 3;  /**< maximal size of the sub levels */
 
-typedef double FReal; /**< parameter of scalfmm templates, all computations are made in double
+using FReal = double; /**< parameter of scalfmm templates, all computations are made in double
                         precision */
 
-typedef FTypedRotationCell<FReal, P>
-        CellClass; /**< convenient typedef for the definition of cell type in scalfmm  */
+using CellClass = FRotationCell<FReal,P>; /**< cell type */
 
-typedef FP2PParticleContainerIndexed<FReal>
-        ContainerClass; /**< convenient typedef for the definition of container for scalfmm */
+using ContainerClass = FP2PParticleContainerIndexed<FReal>; /**< source and target container */
 
-typedef FTypedLeaf<FReal, ContainerClass>
-        LeafClass; /**< convenient typedef for the definition of leaf for scalfmm  */
+using LeafClass = FTypedLeaf<FReal>; /**< typed leaf */
 
-typedef FOctree<FReal, CellClass, ContainerClass, LeafClass>
-        OctreeClass; /**< convenient typedef for the definition of the octree for scalfmm */
+using OctreeClass = FOctree<FReal, CellClass, ContainerClass, LeafClass>; /**< the octree */
 
-typedef FRotationKernel<FReal, CellClass, ContainerClass, P>
-        KernelClass; /**< convenient typedef for the kernel for scalfmm */
+using KernelClass = FRotationKernel<FReal, CellClass, ContainerClass, P>; /**< the kernel */
 
-typedef FFmmAlgorithmThreadTsm<OctreeClass, CellClass, ContainerClass, KernelClass, LeafClass>
-        FmmClass; /**< convenient typedef for handling altogether the differents scalfmm object
-                     templates used in feellgood  */
+using FmmClass = FFmmAlgorithmThreadTsm<OctreeClass, CellClass, ContainerClass, KernelClass, LeafClass>; /**< the fast multipole algorithm */
 
-const double boxWidth = 2.01;              /**< bounding box max dimension */
-const FPoint<FReal> boxCenter(0., 0., 0.); /**< center of the bounding box */
+const double boxWidth = 2.01; /**< bounding box max dimension */
+
+const Eigen::Vector<FReal,Nodes::DIM> boxCenter(0., 0., 0.); /**< center of the bounding box */
 
 /** \class fmm
 to initialize a tree and a kernel for the computation of the demagnetizing field, and launch the
@@ -79,9 +74,8 @@ public:
             {
             if (msh.magNode[idxPart])
                 {
-                Eigen::Vector3d pTarget = norm*(msh.getNode_p(idxPart) - msh.c);
-                tree.insert(FPoint<FReal>(pTarget.x(), pTarget.y(), pTarget.z()),
-                            FParticleType::FParticleTypeTarget, idxPart);
+                const Eigen::Vector3d pTarget = norm*(msh.getNode_p(idxPart) - msh.c);
+                tree.insert(pTarget, FParticleType::FParticleTypeTarget, idxPart);
                 }
             }
 
@@ -182,11 +176,8 @@ private:
 
                       for (int j = 0; j < NPI; j++, idx++)
                           {
-                          double x = norm*(gauss(0,j) - c.x());
-                          double y = norm*(gauss(1,j) - c.y());
-                          double z = norm*(gauss(2,j) - c.z());
-                          tree.insert(FPoint<FReal>(x,y,z), FParticleType::FParticleTypeSource,
-                                  idx, 0.0);
+                          const Eigen::Vector<FReal,Nodes::DIM> pt = norm*(gauss.col(j) - c);
+                          tree.insert(pt, FParticleType::FParticleTypeSource, idx, 0.0);
                           }
                       });
         }
@@ -228,38 +219,37 @@ private:
         {
         calc_charges(getter, msh);
 
-        auto nbMagNodes = msh.magNode.size();
-        // reset potentials and forces - physicalValues[idxPart] = Q
+        const size_t nbMagNodes = msh.magNode.size();
+        // reset target potentials to zero and set source charges
         tree.forEachLeaf(
                 [this,&nbMagNodes](LeafClass *leaf)
                 {
-                    const int nbParticlesInLeaf = leaf->getSrc()->getNbParticles();
-                    const auto &indexes = leaf->getSrc()->getIndexes();
-                    FReal *const physicalValues = leaf->getSrc()->getPhysicalValues();
+                    ContainerClass *sources = leaf->getSrc();
+                    const int nbParticlesInLeaf = sources->getNbParticles();
+                    const auto &indexes = sources->getIndexes();
                     for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
                         {
-                        physicalValues[idxPart] = srcDen[indexes[idxPart] - nbMagNodes];
+                        const FReal val = srcDen[indexes[idxPart] - nbMagNodes];
+                        sources->setChargeValue(idxPart,val);
                         }
-
-                    std::fill_n(leaf->getTargets()->getPotentials(),
-                                leaf->getTargets()->getNbParticles(), 0);
+                    leaf->getTargets()->setPotentialsToZero();
                 });
 
-        tree.forEachCell([](CellClass *cell) { cell->resetToInitialState(); });
-
+        tree.resetAllCells();
         algo->execute();
 
+        // get potential values and set the values to to the nodes with a correction
         tree.forEachLeaf(
                 [this, &msh, setter](LeafClass *leaf)
                 {
-                    const FReal *const potentials = leaf->getTargets()->getPotentials();
                     const int nbParticlesInLeaf = leaf->getTargets()->getNbParticles();
                     const auto &indexes = leaf->getTargets()->getIndexes();
                     for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
                         {
                         const int indexPartOrig = indexes[idxPart];
+                        const FReal potentialValue = leaf->getTargets()->getPotential(idxPart);
                         msh.set(indexPartOrig, setter,
-                                (potentials[idxPart] * norm + corr[indexPartOrig]) / (4 * M_PI));
+                                (potentialValue * norm + corr[indexPartOrig]) / (4 * M_PI));
                         }
                 });
         }
