@@ -176,24 +176,34 @@ $\mathcal{R} \mathbf{H}$. The rotations are:
 - as a control, four rotations that exchange the axes: 90° around $x$, $y$ and $z$, and 120°
   around $[111]$. They transform the octree into itself.
 
-The direct sum over all the sources, without FMM, is the reference. Three kernels are compared:
-ScalFMM 1.5.2 (commit 53aa6acc5), scalFMMlight with spherical coordinates (commit d8408e99a), and
-scalFMMlight with the cartesian recurrence (commit f942a0978).
+The direct sum over all the sources, without FMM, is the reference. Three versions of the FMM are
+compared. They differ by the library, and by the computation of the solid harmonics in P2M and L2P:
+
+| version         | library       | solid harmonics of P2M and L2P               | commit    |
+|-----------------|---------------|----------------------------------------------|-----------|
+| ScalFMM         | ScalFMM 1.5.2 | spherical coordinates (`atan2`, `sin`, `cos`)| 53aa6acc5 |
+| light-spherical | scalFMMlight  | spherical coordinates, as in ScalFMM         | d8408e99a |
+| light-cartesian | scalFMMlight  | recurrence on the cartesian coordinates      | f942a0978 |
+
+The computation of the harmonics is the only difference between light-spherical and
+light-cartesian: comparing them isolates the effect of the cartesian recurrence.
 
 Below, the rms deviations are relative to the rms value of $\phi$ or $|\mathbf{H}|$, and the
 maximal deviations are relative to the maximum of $|\phi|$ or $|\mathbf{H}|$.
 
-### Cartesian and spherical kernels
+### Effect of the cartesian recurrence
 
-For all the states, meshes and random rotations, the maximal deviation between the three kernels
-is $7 \times 10^{-16}$ on $\phi$ and $3 \times 10^{-14}$ on $\mathbf{H}$, i.e. rounding errors.
-The cartesian recurrence introduces no anisotropy: it evaluates the same polynomials in a different
-way. Moreover, the set of the harmonics of degree $l \le P$ is invariant under rotation.
+For all the states, meshes and random rotations, light-cartesian and ScalFMM both agree with
+light-spherical to within rounding errors: the maximal deviation is $7 \times 10^{-16}$ on $\phi$
+and $3 \times 10^{-14}$ on $\mathbf{H}$. The cartesian recurrence introduces no anisotropy: it
+evaluates the same polynomials in a different way. Moreover, the set of the harmonics of degree
+$l \le P$ is invariant under rotation.
 
 ### Effect of the octree
 
 Deviation between the rotated and the non-rotated cube, for the 20 random rotations: mean of the
-rms deviations, and largest of the maximal deviations. The three kernels give the same values:
+rms deviations, and largest of the maximal deviations. ScalFMM, light-spherical and light-cartesian
+give the same values:
 
 | state   | nodes | $\phi$, rms | $\phi$, max | $\mathbf{H}$, rms | $\mathbf{H}$, max |
 |---------|-------|-------------|-------------|-------------------|-------------------|
