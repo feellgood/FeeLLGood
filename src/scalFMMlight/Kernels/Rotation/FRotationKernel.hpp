@@ -790,9 +790,6 @@ class FRotationKernel
                     FReal(coordinate[2]) * widthAtLeafLevel + widthAtLeafLevelDiv2 + boxCorner.z());
         }
 
-    /** frequently used angles */
-    static constexpr FReal i_pow_m[4] = {0, FReal(M_PI_2), FReal(M_PI), -FReal(M_PI_2)};
-
 public:
 
     /** Constructor, needs system information */
@@ -868,6 +865,68 @@ public:
             }
         }
 
+    /** number of particles handled together by P2M and L2P, for the vectorization */
+    static constexpr int W = 8;
+
+    /** Regular solid harmonics of W points, relative to the center of a cell:
+      * \f[
+      * R_{l,m} = \frac{a^l}{(l+m)!} P_{l,m}(\cos \theta) e^{i m (\phi + \pi/2)}
+      * \f]
+      * They are polynomials of (x,y,z), computed by recurrence without any trigonometric function:
+      * \f[ R_{m,m} = \frac{y - i x}{2m} R_{m-1,m-1} \f]
+      * \f[ R_{l,m} = \frac{(2l-1) z R_{l-1,m} - a^2 R_{l-2,m}}{(l-m)(l+m)} \f]
+      * The real and imaginary parts of R_{l,m} at point i are re[atLm(l,m)][i] and im[atLm(l,m)][i].
+      */
+    static void solidHarmonics(const FReal *x, const FReal *y, const FReal *z, FReal (*re)[W], FReal (*im)[W])
+        {
+        #pragma omp simd
+        for(int i=0;i<W;i++)
+            {
+            re[0][i] = 1;
+            im[0][i] = 0;
+            }
+        for(int m = 0 ; m <= P ; ++m)
+            {
+            const int mm = atLm(m,m);
+            if(m > 0)
+                {
+                const int pp = atLm(m-1,m-1);
+                const FReal c = FReal(1)/(2*m);
+                #pragma omp simd
+                for(int i=0;i<W;i++)
+                    {
+                    re[mm][i] = c*(y[i]*re[pp][i] + x[i]*im[pp][i]);
+                    im[mm][i] = c*(y[i]*im[pp][i] - x[i]*re[pp][i]);
+                    }
+                }
+            if(m < P) // l = m+1, there is no R_{l-2,m}
+                {
+                const int l1 = atLm(m+1,m);
+                #pragma omp simd
+                for(int i=0;i<W;i++)
+                    {
+                    re[l1][i] = z[i]*re[mm][i];
+                    im[l1][i] = z[i]*im[mm][i];
+                    }
+                }
+            for(int l = m+2 ; l <= P ; ++l)
+                {
+                const int lm = atLm(l,m);
+                const int l1 = atLm(l-1,m);
+                const int l2 = atLm(l-2,m);
+                const FReal c = FReal(1)/((l-m)*(l+m));
+                const FReal e = 2*l-1;
+                #pragma omp simd
+                for(int i=0;i<W;i++)
+                    {
+                    const FReal r2 = x[i]*x[i] + y[i]*y[i] + z[i]*z[i];
+                    re[lm][i] = c*(e*z[i]*re[l1][i] - r2*re[l2][i]);
+                    im[lm][i] = c*(e*z[i]*im[l1][i] - r2*im[l2][i]);
+                    }
+                }
+            }
+        }
+
     /** P2M
       * particles to multipole
       * @param inPole the multipole to fill using the particles
@@ -880,53 +939,35 @@ public:
       */
     void P2M(CellClass* const inPole, const ContainerClass* const inParticles)
         {
-        using Nodes::sq;
-        std::array<std::complex<FReal>,SizeArray> & w = inPole->getMultipole(); // w is the multipole moment
-
-        // Copying the position is faster than using cell position
-        const Eigen::Vector<FReal,Nodes::DIM> cellPosition = getLeafCenter(inPole->getCoordinate());
-        FReal legendre[SizeArray];
-        std::complex<FReal> angles[P+1];
-
-        // For all particles in the leaf box
-        const std::vector<FReal> & chargeValues = inParticles->getChargeValues();
-        std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & positions = inParticles->getPositions();
-
-        for(FSize idxPart = 0 ; idxPart < inParticles->getNbParticles() ; ++ idxPart)
+        std::array<std::complex<FReal>,SizeArray> & w = inPole->getMultipole();
+        const Eigen::Vector<FReal,Nodes::DIM> c = getLeafCenter(inPole->getCoordinate());
+        const auto & charges = inParticles->getChargeValues();
+        const auto & positions = inParticles->getPositions();
+        const FSize nb = inParticles->getNbParticles();
+        for(FSize i0 = 0 ; i0 < nb ; i0 += W)
             {
-            Eigen::Vector<FReal,Nodes::DIM> p = positions[idxPart] - cellPosition; 
-            /*
-             (a,theta,phi) is (x,y,z) in spherical coordinates.
-             theta is not computed, but Cos(theta) and Sin(theta) are computed, to feed legendre[1,2], mind the minus for legendre[2]
-            */
-            const FReal x2y2 = sq(p.x()) + sq(p.y());//x*x + y*y;
-            const FReal a = sqrt(x2y2 + sq(p.z())); // The distance between the SH and the particle
-            const FReal phi = atan2(p.y(),p.x());
-
-            // Compute the associated legendre polynomial
-            legendre[0] = 1.0;                  // P_0,0 = 1
-            legendre[1] = p.z()/a;                  // P_1,0 = cos(theta)
-            legendre[2] = -sqrt(x2y2)/a; // P_1,1 = -sin(theta)
-            computeLegendre(legendre);
-
-            const FReal q = chargeValues[idxPart];// The charge value
-            // w{l,m}(q,a) = q a^l/(l+|m|)! P{l,m}(cos(alpha)) exp(-i m Beta)
-            FReal q_aPowL = q; // To construct q*a^l continously
-            int index_l_m = 0; // To construct the index of (l,m) continously
-            FReal fl = 0.0;
-            for(int l = 0 ; l <= P ; ++l, ++fl )
+            // the unused elements of the last block keep a zero charge
+            alignas(64) FReal x[W]={}, y[W]={}, z[W]={}, q[W]={};
+            alignas(64) FReal re[SizeArray][W], im[SizeArray][W];
+            const int n = std::min<FSize>(W, nb - i0);
+            for(int i=0;i<n;i++)
                 {
-                    { // We need to compute the angles to use in the "m" loop
-                    // So we can compute only the one needed after "l" inc
-                    const FReal angle = fl*phi + i_pow_m[l & 0x3];
-                    angles[l] = std::complex<FReal> {cos(angle), sin(angle)};
-                    }
-                for(int m = 0 ; m <= l ; ++m, ++index_l_m)
+                x[i] = positions[i0+i].x() - c.x();
+                y[i] = positions[i0+i].y() - c.y();
+                z[i] = positions[i0+i].z() - c.z();
+                q[i] = charges[i0+i];
+                }
+            solidHarmonics(x,y,z,re,im);
+            for(int k=0;k<SizeArray;k++)
+                {
+                FReal sr(0), si(0);
+                #pragma omp simd reduction(+:sr,si)
+                for(int i=0;i<W;i++)
                     {
-                    const FReal magnitude = q_aPowL * legendre[index_l_m] / factorials[l+m];
-                    w[index_l_m] += magnitude * angles[m];
+                    sr += q[i]*re[k][i];
+                    si += q[i]*im[k][i];
                     }
-                q_aPowL *= a;
+                w[k] += std::complex<FReal>(sr,si);
                 }
             }
         }
@@ -1113,55 +1154,35 @@ public:
       */
     void L2P(const CellClass* const inLocal, ContainerClass* const inParticles)
         {
-        using Nodes::sq;
-        // Take the local value from the cell
         std::array<std::complex<FReal>,SizeArray> const & u = inLocal->getLocal();
-
-        // Copying the position is faster than using cell position
-        const Eigen::Vector<FReal,Nodes::DIM> cellPosition = getLeafCenter(inLocal->getCoordinate());
-
-        // For all particles in the leaf box
-        std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & positions = inParticles->getPositions();
+        const Eigen::Vector<FReal,Nodes::DIM> c = getLeafCenter(inLocal->getCoordinate());
+        const auto & positions = inParticles->getPositions();
         std::vector<FReal> & potentials = inParticles->getPotentials();
-
-        for(FSize idxPart = 0 ; idxPart < inParticles->getNbParticles() ; ++ idxPart)
+        const FSize nb = inParticles->getNbParticles();
+        for(FSize i0 = 0 ; i0 < nb ; i0 += W)
             {
-            const Eigen::Vector<FReal,Nodes::DIM> p = positions[idxPart] - cellPosition;
-            /*
-             (r,theta,phi) is (x,y,z) in spherical coordinates.
-             theta is not computed, but Cos(theta) and Sin(theta) are computed, to feed legendre[1,2], mind the minus for legendre[2]
-            */
-            const FReal x2y2 = sq(p.x()) + sq(p.y());
-            const FReal r = sqrt(x2y2 + sq(p.z())); // The distance between the SH and the particle
-            const FReal phi = atan2(p.y(),p.x());
-
-            // Compute the associated legendre polynomial
-            FReal legendre[SizeArray];
-            legendre[0] = 1.0;           // P_0,0 = 1
-            legendre[1] = p.z()/r;           // P_1,0 = cos(theta)
-            legendre[2] = -sqrt(x2y2)/r; // P_1,1 = -sin(theta)
-            computeLegendre(legendre);
-
-            // compute the potential = sum( l = 0:P, sum(m = -l:l, u{l,m} ))
-            FReal magnitude(0);
-            int index_lm(0);
-            FReal minus_r_pow_l = 1.0;  // To get (-1*r)^l
-            for(int l = 0 ; l <= P ; ++l )
+            alignas(64) FReal x[W]={}, y[W]={}, z[W]={}, pot[W]={};
+            alignas(64) FReal re[SizeArray][W], im[SizeArray][W];
+            const int n = std::min<FSize>(W, nb - i0);
+            for(int i=0;i<n;i++)
                 {
-                //for m == 0 ; (l-|m|)! * P{l,0} / r^(l+1)
-                magnitude += FReal(0.5)*std::real(u[index_lm]) *  (minus_r_pow_l / factorials[l]) * legendre[index_lm];
-                ++index_lm;
-                for(int m = 1 ; m <= l ; ++m, ++index_lm )
-                    {
-                    const FReal coef = (minus_r_pow_l / factorials[l+m]) * legendre[index_lm];
-                    const FReal m_phi_i_pow_m = FReal(m)*phi + i_pow_m[m & 0x3];
-                    magnitude += coef*( std::real(u[index_lm]) * cos(m_phi_i_pow_m) - std::imag(u[index_lm]) * sin(m_phi_i_pow_m) );
-                    }
-                minus_r_pow_l *= -r;
+                x[i] = positions[i0+i].x() - c.x();
+                y[i] = positions[i0+i].y() - c.y();
+                z[i] = positions[i0+i].z() - c.z();
                 }
-                // inc potential
-                potentials[idxPart] += FReal(2.0)*magnitude;
-            } // end loop on particles
+            solidHarmonics(x,y,z,re,im);
+            // potential = sum over l and m >= 0 of (-1)^l Re(u R), counted twice for m > 0
+            int k = 0;
+            for(int l=0;l<=P;l++)
+                for(int m=0;m<=l;m++,k++)
+                    {
+                    const FReal f = ((l & 1) ? -1 : 1)*(m ? 2 : 1);
+                    const FReal ur = f*u[k].real(), ui = f*u[k].imag();
+                    #pragma omp simd
+                    for(int i=0;i<W;i++) { pot[i] += ur*re[k][i] - ui*im[k][i]; }
+                    }
+            for(int i=0;i<n;i++) { potentials[i0+i] += pot[i]; }
+            }
         }
 
     /** P2P
