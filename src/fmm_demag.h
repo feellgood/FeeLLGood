@@ -84,6 +84,10 @@ public:
 
         srcDen.resize( msh.magTri.size()*Triangle::NPI + msh.magTet.size()*Tetra::NPI );
         corr.resize(msh.magNode.size());
+        triCorr.resize(msh.magTri.size());
+
+        tree.forEachLeaf([this](LeafClass *leaf) { leaves.push_back(leaf); });
+        tree.forEachCell([this](CellClass *cell) { cells.push_back(cell); });
 
         // after omp_set_num_threads(): it copies the kernel for each thread
         algo = std::make_unique<FmmClass>(&tree, &kernels);
@@ -116,6 +120,9 @@ private:
     /** sources: both surface and volume charges */
     std::vector<double> srcDen;
 
+    /** contributions of the magnetic triangles to corr */
+    std::vector<Eigen::Matrix<double,Triangle::N,1>> triCorr;
+
     /** normalization coefficient */
     const double norm;
 
@@ -124,6 +131,12 @@ private:
 
     /** tree initialized by constructor */
     OctreeClass tree;
+
+    /** all the leaves of the tree, for the parallel loops */
+    std::vector<LeafClass *> leaves;
+
+    /** all the cells of the tree, for the parallel loops */
+    std::vector<CellClass *> cells;
 
     /** kernel initialized by constructor */
     KernelClass kernels;
@@ -188,27 +201,34 @@ private:
     void calc_charges(const std::function<const Eigen::Vector3d(const Nodes::Node&)>& getter,
             Mesh::mesh &msh)
         {
-        int nsrc(0);
-        std::fill(srcDen.begin(),srcDen.end(),0);
-        std::for_each(msh.magTet.begin(),msh.magTet.end(),[this, &msh, &getter, &nsrc](const int idx)
-                {
-                Tetra::Tet &t = msh.tet[idx];
-                Eigen::Matrix<double,Tetra::NPI,1> result =
-                        t.charges(prmTetra[t.idxPrm].Ms, getter);
-                for(int i=0;i<Tetra::NPI;i++)
-                    { srcDen[nsrc+i] = result(i); }
-                nsrc += Tetra::NPI;
-                });
-        std::fill(corr.begin(),corr.end(),0);
-        std::for_each(msh.magTri.begin(),msh.magTri.end(),[this, &msh, &getter, &nsrc](const int idx)
-                {
-                Triangle::Tri &f = msh.tri[idx];
-                Eigen::Matrix<double,Triangle::NPI,1> result = f.charges(f.dMs, getter);
-                for(int i=0;i<Triangle::NPI;i++)
-                    { srcDen[nsrc+i] = result(i); }
-                nsrc += Triangle::NPI;
-                f.correctionCharges(getter,result,corr);
-                });
+        const size_t nbTet = msh.magTet.size();
+        #pragma omp parallel for schedule(static)
+        for (size_t k = 0; k < nbTet; k++)
+            {
+            const Tetra::Tet &t = msh.tet[msh.magTet[k]];
+            Eigen::Map<Eigen::Matrix<double,Tetra::NPI,1>> result(&srcDen[k * Tetra::NPI]);
+            result = t.charges(prmTetra[t.idxPrm].Ms, getter);
+            }
+
+        const size_t nbTri = msh.magTri.size();
+        #pragma omp parallel for schedule(static)
+        for (size_t k = 0; k < nbTri; k++)
+            {
+            const Triangle::Tri &f = msh.tri[msh.magTri[k]];
+            const Eigen::Matrix<double,Triangle::NPI,1> result = f.charges(f.dMs, getter);
+            for (int i = 0; i < Triangle::NPI; i++)
+                { srcDen[nbTet * Tetra::NPI + k * Triangle::NPI + i] = result(i); }
+            triCorr[k] = f.correctionCharges(getter, result);
+            }
+
+        // sequential: a node belongs to several triangles
+        std::fill(corr.begin(), corr.end(), 0);
+        for (size_t k = 0; k < nbTri; k++)
+            {
+            const Triangle::Tri &f = msh.tri[msh.magTri[k]];
+            for (int i = 0; i < Triangle::N; i++)
+                { corr[f.ind[i]] += triCorr[k](i); }
+            }
         }
 
     /**
@@ -221,37 +241,37 @@ private:
 
         const size_t nbMagNodes = msh.magNode.size();
         // reset target potentials to zero and set source charges
-        tree.forEachLeaf(
-                [this,&nbMagNodes](LeafClass *leaf)
-                {
-                    ContainerClass *sources = leaf->getSrc();
-                    const int nbParticlesInLeaf = sources->getNbParticles();
-                    const auto &indexes = sources->getIndexes();
-                    for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
-                        {
-                        const FReal val = srcDen[indexes[idxPart] - nbMagNodes];
-                        sources->setChargeValue(idxPart,val);
-                        }
-                    leaf->getTargets()->setPotentialsToZero();
-                });
+        #pragma omp parallel for schedule(static)
+        for (size_t k = 0; k < leaves.size(); k++)
+            {
+            ContainerClass *sources = leaves[k]->getSrc();
+            const int nbParticlesInLeaf = sources->getNbParticles();
+            const auto &indexes = sources->getIndexes();
+            for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
+                { sources->setChargeValue(idxPart, srcDen[indexes[idxPart] - nbMagNodes]); }
+            leaves[k]->getTargets()->setPotentialsToZero();
+            }
 
-        tree.resetAllCells();
+        #pragma omp parallel for schedule(static)
+        for (size_t k = 0; k < cells.size(); k++)
+            { cells[k]->resetToInitialState(); }
+
         algo->execute();
 
         // get potential values and set the values to to the nodes with a correction
-        tree.forEachLeaf(
-                [this, &msh, setter](LeafClass *leaf)
+        #pragma omp parallel for schedule(static)
+        for (size_t k = 0; k < leaves.size(); k++)
+            {
+            const ContainerClass *targets = leaves[k]->getTargets();
+            const int nbParticlesInLeaf = targets->getNbParticles();
+            const auto &indexes = targets->getIndexes();
+            for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
                 {
-                    const int nbParticlesInLeaf = leaf->getTargets()->getNbParticles();
-                    const auto &indexes = leaf->getTargets()->getIndexes();
-                    for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
-                        {
-                        const int indexPartOrig = indexes[idxPart];
-                        const FReal potentialValue = leaf->getTargets()->getPotential(idxPart);
-                        msh.set(indexPartOrig, setter,
-                                (potentialValue * norm + corr[indexPartOrig]) / (4 * M_PI));
-                        }
-                });
+                const int indexPartOrig = indexes[idxPart];
+                msh.set(indexPartOrig, setter,
+                        (targets->getPotential(idxPart) * norm + corr[indexPartOrig]) / (4 * M_PI));
+                }
+            }
         }
     };  // end class fmm
 

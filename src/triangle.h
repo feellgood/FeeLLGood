@@ -155,11 +155,11 @@ public:
     Eigen::Matrix<double,NPI,1>  charges(const double &dMs /**< [in] */,
             const std::function<Eigen::Vector3d(const Nodes::Node&)> &getter /**< [in] */) const override;
 
-    /** computes correction on surface charges from localCharges input, result directly stored in
-     * corr */
-    void correctionCharges(const std::function<Eigen::Vector3d(Nodes::Node)>& getter /**< [in] */,
-                           Eigen::Matrix<double,Triangle::NPI,1> &localCharges /**< [in] */,
-                           std::vector<double> &corr /**< [in|out]*/) const;
+    /** computes correction on surface charges from localCharges input, returns the contributions to
+     * the N nodes of the triangle */
+    Eigen::Matrix<double,N,1> correctionCharges(
+            const std::function<Eigen::Vector3d(Nodes::Node)>& getter /**< [in] */,
+            const Eigen::Matrix<double,Triangle::NPI,1> &localCharges /**< [in] */) const;
 
     /** demagnetizing energy of the triangle */
     double demagEnergy(Eigen::Ref<Eigen::Matrix<double,Nodes::DIM,NPI>> u /**< [in] */,

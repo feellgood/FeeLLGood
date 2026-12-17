@@ -19,23 +19,24 @@ Eigen::Matrix<double,NPI,1> Tri::charges(const double &dMs,
     return result;
     }
 
-void Tri::correctionCharges(const std::function<Eigen::Vector3d(Nodes::Node)>& getter,
-                            Eigen::Matrix<double,Triangle::NPI,1> &localCharges,
-                            std::vector<double> &corr) const
+Eigen::Matrix<double,N,1> Tri::correctionCharges(
+        const std::function<Eigen::Vector3d(Nodes::Node)>& getter,
+        const Eigen::Matrix<double,Triangle::NPI,1> &localCharges) const
     {
+    Eigen::Matrix<double,N,1> corr = Eigen::Matrix<double,N,1>::Zero();
     Eigen::Matrix<double,DIM,NPI> gauss = getPtGauss();
     // calc corr node by node
     for (int i = 0; i < N; i++)
         {
-        const int i_ = ind[i];
         const Eigen::Vector3d &p_i_ = getNode(i).p;
         for (int j = 0; j < NPI; j++)
             {
             double d_ij= (p_i_ - gauss.col(j)).norm();
-            corr[i_] -= localCharges(j)/d_ij;//Ms * pScal(u[j], n) * weight(j) / d_ij;
+            corr[i] -= localCharges(j)/d_ij;//Ms * pScal(u[j], n) * weight(j) / d_ij;
             }
-        corr[i_] += potential(getter, i);
+        corr[i] += potential(getter, i);
         }
+    return corr;
     }
 
 double Tri::demagEnergy(Eigen::Ref<Eigen::Matrix<double,DIM,NPI>> u,
