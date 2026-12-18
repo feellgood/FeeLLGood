@@ -14,14 +14,14 @@
 * This class is used to store particles
 * Particle type is known by the caller to enable targets/sources difference.
 */
-template<class FReal>
+template<class FReal, class ContainerClass>
 class FTypedLeaf
 {
     /** The sources container */
-    FP2PParticleContainerIndexed<FReal> sources;
+    ContainerClass sources;
 
     /** The targets container */
-    FP2PParticleContainerIndexed<FReal> targets;
+    ContainerClass targets;
 
 public:
     /**
@@ -44,12 +44,12 @@ public:
    /**
     * To get all the sources in a leaf
     * @return a pointer to the container of source particles */
-    FP2PParticleContainerIndexed<FReal>* getSrc() { return &this->sources; }
+    ContainerClass* getSrc() { return &this->sources; }
 
     /**
     * To get all the target in a leaf
     * @return a pointer to the container of target particles */
-    FP2PParticleContainerIndexed<FReal>* getTargets() { return &this->targets; }
+    ContainerClass* getTargets() { return &this->targets; }
 };
 
 #endif //FTYPEDLEAF_HPP

@@ -5,6 +5,7 @@
 
 /**
  * @brief FullRemote template function
+ * computes the NV = 1 or 2 potentials of the targets together: each distance is computed once
  */
 
 template <class FReal, class ContainerClass>
@@ -15,20 +16,22 @@ static void FullRemote(ContainerClass* const inTargets,
     const FSize nbParticlesTargets = inTargets->getNbParticles();
     std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & targets = inTargets->getPositions();
 
-    std::vector<FReal> & targetsPotentials = inTargets->getPotentials();
+    constexpr int NV = ContainerClass::NVALS;
+    static_assert(NV == 1 || NV == 2, "one or two potentials");
 
     for(FSize idxNeighbors = 0 ; idxNeighbors < limitNeighbors ; ++idxNeighbors)
         {
         if( inNeighbors[idxNeighbors] )
             {
             const FSize nbParticlesSources = inNeighbors[idxNeighbors]->getNbParticles();
-            const std::vector<FReal> & sourcesChargeValues = inNeighbors[idxNeighbors]->getChargeValues();
             std::vector<Eigen::Vector<FReal,Nodes::DIM>> const & sources = inNeighbors[idxNeighbors]->getPositions();
             if (nbParticlesSources == 0)
                 { continue; }
 
             // raw pointers: the compiler does not vectorize the loop through the Eigen accessors
-            const FReal *const charges = sourcesChargeValues.data();
+            // if NV == 1, q1 is not used
+            const FReal *const q0 = inNeighbors[idxNeighbors]->getChargeValues(0).data();
+            const FReal *const q1 = inNeighbors[idxNeighbors]->getChargeValues(NV-1).data();
             const FReal *const xyz = sources[0].data();
 
             for(FSize idxTarget = 0 ; idxTarget < nbParticlesTargets ; ++idxTarget)
@@ -37,17 +40,20 @@ static void FullRemote(ContainerClass* const inTargets,
                 const FReal tx = target.x();
                 const FReal ty = target.y();
                 const FReal tz = target.z();
-                FReal tpo(0.0);
+                FReal tpo0(0.0), tpo1(0.0);
 
-                #pragma omp simd reduction(+:tpo)
+                #pragma omp simd reduction(+:tpo0,tpo1)
                 for(FSize idxSource = 0 ; idxSource < nbParticlesSources ; ++idxSource)
                     {
                     const FReal dx = tx - xyz[3*idxSource];
                     const FReal dy = ty - xyz[3*idxSource + 1];
                     const FReal dz = tz - xyz[3*idxSource + 2];
-                    tpo += charges[idxSource]/std::sqrt(dx*dx + dy*dy + dz*dz);
+                    const FReal invR = FReal(1)/std::sqrt(dx*dx + dy*dy + dz*dz);
+                    tpo0 += q0[idxSource]*invR;
+                    if constexpr (NV == 2) { tpo1 += q1[idxSource]*invR; }
                     }
-                targetsPotentials[idxTarget] += tpo;
+                inTargets->getPotentials(0)[idxTarget] += tpo0;
+                if constexpr (NV == 2) { inTargets->getPotentials(1)[idxTarget] += tpo1; }
                 }
             }
         }

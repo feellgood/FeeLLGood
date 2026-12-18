@@ -30,14 +30,18 @@ namespace scal_fmm
 const int P = 9;              /**< truncation of the spherical harmonics series */
 const int SizeSubLevels = 3;  /**< maximal size of the sub levels */
 
+/** number of potentials computed together by one pass of the FMM: those of u and v, or only the one
+of u if FIRST_ORDER=ON */
+const int NVALS = FIRST_ORDER ? 1 : 2;
+
 using FReal = double; /**< parameter of scalfmm templates, all computations are made in double
                         precision */
 
-using CellClass = FRotationCell<FReal,P>; /**< cell type */
+using CellClass = FRotationCell<FReal,P,NVALS>; /**< cell type */
 
-using ContainerClass = FP2PParticleContainerIndexed<FReal>; /**< source and target container */
+using ContainerClass = FP2PParticleContainerIndexed<FReal,NVALS>; /**< source and target container */
 
-using LeafClass = FTypedLeaf<FReal>; /**< typed leaf */
+using LeafClass = FTypedLeaf<FReal,ContainerClass>; /**< typed leaf */
 
 using OctreeClass = FOctree<FReal, CellClass, ContainerClass, LeafClass>; /**< the octree */
 
@@ -82,8 +86,11 @@ public:
         insertCharges<Tetra::Tet, Tetra::NPI>(msh.tet, msh.magTet, idxPart, msh.c);
         insertCharges<Triangle::Tri, Triangle::NPI>(msh.tri, msh.magTri, idxPart, msh.c);
 
-        srcDen.resize( msh.magTri.size()*Triangle::NPI + msh.magTet.size()*Tetra::NPI );
-        corr.resize(msh.magNode.size());
+        for (int v = 0; v < NVALS; v++)
+            {
+            srcDen[v].resize( msh.magTri.size()*Triangle::NPI + msh.magTet.size()*Tetra::NPI );
+            corr[v].resize(msh.magNode.size());
+            }
         triCorr.resize(msh.magTri.size());
 
         tree.forEachLeaf([this](LeafClass *leaf) { leaves.push_back(leaf); });
@@ -99,16 +106,18 @@ public:
     */
     void calc_demag(Mesh::mesh &msh /**< [in] */)
         {
-        demag(Nodes::get_u<Nodes::NEXT>, Nodes::set_phi, msh);
-        if (!FIRST_ORDER)
-            { demag(Nodes::get_v<Nodes::NEXT>, Nodes::set_phiv, msh); }
+        calc_charges(Nodes::get_u<Nodes::NEXT>, msh, 0);
+        if constexpr (NVALS == 2)
+            { calc_charges(Nodes::get_v<Nodes::NEXT>, msh, 1); }
+        demag(msh);
         }
 
     /** height of the octree */
     int getNbLevels(void) const { return nbLevels; }
 
-    /** corrections associated to the nodes, contributions only due to the triangles */
-    std::vector<double> corr;
+    /** corrections associated to the nodes, contributions only due to the triangles, for each
+    potential */
+    std::array<std::vector<double>,NVALS> corr;
 
     /** all volume region parameters for the tetraedrons */
     const std::vector<Tetra::prm> &prmTetra;
@@ -117,8 +126,8 @@ public:
     const std::vector<Triangle::prm> &prmTriangle;
 
 private:
-    /** sources: both surface and volume charges */
-    std::vector<double> srcDen;
+    /** sources: both surface and volume charges, for each potential */
+    std::array<std::vector<double>,NVALS> srcDen;
 
     /** contributions of the magnetic triangles to corr */
     std::vector<Eigen::Matrix<double,Triangle::N,1>> triCorr;
@@ -196,17 +205,18 @@ private:
         }
 
     /** computes all charges from tetraedrons and triangles for the demag field to feed a tree in the
-     * fast multipole algo (scalfmm)
+     * fast multipole algo (scalfmm), and the corrections of the nodes. They are stored in srcDen[v]
+     * and corr[v]: (getter = u, v = 0) or (getter = v, v = 1)
      */
     void calc_charges(const std::function<const Eigen::Vector3d(const Nodes::Node&)>& getter,
-            Mesh::mesh &msh)
+            Mesh::mesh &msh, const int v)
         {
         const size_t nbTet = msh.magTet.size();
         #pragma omp parallel for schedule(static)
         for (size_t k = 0; k < nbTet; k++)
             {
             const Tetra::Tet &t = msh.tet[msh.magTet[k]];
-            Eigen::Map<Eigen::Matrix<double,Tetra::NPI,1>> result(&srcDen[k * Tetra::NPI]);
+            Eigen::Map<Eigen::Matrix<double,Tetra::NPI,1>> result(&srcDen[v][k * Tetra::NPI]);
             result = t.charges(prmTetra[t.idxPrm].Ms, getter);
             }
 
@@ -217,28 +227,26 @@ private:
             const Triangle::Tri &f = msh.tri[msh.magTri[k]];
             const Eigen::Matrix<double,Triangle::NPI,1> result = f.charges(f.dMs, getter);
             for (int i = 0; i < Triangle::NPI; i++)
-                { srcDen[nbTet * Tetra::NPI + k * Triangle::NPI + i] = result(i); }
+                { srcDen[v][nbTet * Tetra::NPI + k * Triangle::NPI + i] = result(i); }
             triCorr[k] = f.correctionCharges(getter, result);
             }
 
         // sequential: a node belongs to several triangles
-        std::fill(corr.begin(), corr.end(), 0);
+        std::fill(corr[v].begin(), corr[v].end(), 0);
         for (size_t k = 0; k < nbTri; k++)
             {
             const Triangle::Tri &f = msh.tri[msh.magTri[k]];
             for (int i = 0; i < Triangle::N; i++)
-                { corr[f.ind[i]] += triCorr[k](i); }
+                { corr[v][f.ind[i]] += triCorr[k](i); }
             }
         }
 
     /**
-    computes the demag field, with (getter  = u,setter = phi) or (getter = v,setter = phi_v)
+    computes the potentials phi and phi_v (only phi if FIRST_ORDER=ON) in a single pass of the FMM,
+    from the charges and the corrections prepared by calc_charges
     */
-    void demag(const std::function<const Eigen::Vector3d(const Nodes::Node&)>& getter,
-               const std::function<void(Nodes::Node &, const double)>& setter, Mesh::mesh &msh)
+    void demag(Mesh::mesh &msh)
         {
-        calc_charges(getter, msh);
-
         const size_t nbMagNodes = msh.magNode.size();
         // reset target potentials to zero and set source charges
         #pragma omp parallel for schedule(static)
@@ -248,7 +256,10 @@ private:
             const int nbParticlesInLeaf = sources->getNbParticles();
             const auto &indexes = sources->getIndexes();
             for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
-                { sources->setChargeValue(idxPart, srcDen[indexes[idxPart] - nbMagNodes]); }
+                {
+                for (int v = 0; v < NVALS; v++)
+                    { sources->setChargeValue(v, idxPart, srcDen[v][indexes[idxPart] - nbMagNodes]); }
+                }
             leaves[k]->getTargets()->setPotentialsToZero();
             }
 
@@ -268,8 +279,12 @@ private:
             for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
                 {
                 const int indexPartOrig = indexes[idxPart];
-                msh.set(indexPartOrig, setter,
-                        (targets->getPotential(idxPart) * norm + corr[indexPartOrig]) / (4 * M_PI));
+                for (int v = 0; v < NVALS; v++)
+                    {
+                    msh.set(indexPartOrig, (v == 0) ? Nodes::set_phi : Nodes::set_phiv,
+                            (targets->getPotential(v, idxPart) * norm + corr[v][indexPartOrig])
+                                    / (4 * M_PI));
+                    }
                 }
             }
         }

@@ -36,9 +36,37 @@ class FRotationKernel
     void copyall(std::complex<FReal>* dest, const std::complex<FReal>* source, int nbElements)
         { for(; 0 < nbElements ; --nbElements) { (*dest++) = (*source++); } }
 
+    /** number of potentials computed together */
+    static constexpr int NV = CellClass::NVALS;
+    static_assert(NV == 1 || NV == 2, "one or two potentials");
+
+    /** coefficient (l,m) of the expansions: (re,im) for each potential */
+    using Coef = typename CellClass::Coef;
+
+    /** multipole or local expansions of all the potentials */
+    using Expansion = std::array<Coef,SizeArray>;
+
+    /** c = (re,im) for each potential. The result is not returned by value: GCC would warn (-Wpsabi)
+      * when AVX is not enabled.
+      */
+    static inline void setPairs(Coef &c, const FReal re, const FReal im)
+        {
+        if constexpr (NV == 1) { c = Coef{re,im}; }
+        else { c = Coef{re,im,re,im}; }
+        }
+
+    /** c *= z, complex product for each potential */
+    static inline void mulComplex(Coef &c, const std::complex<FReal> &z)
+        {
+        Coef swapped, zi;
+        if constexpr (NV == 1) { swapped = Coef{c[1],c[0]}; }
+        else { swapped = Coef{c[1],c[0],c[3],c[2]}; }
+        setPairs(zi,-z.imag(),z.imag());
+        c = z.real()*c + zi*swapped;
+        }
+
     /** component to component addition */
-    void addall(std::array<std::complex<FReal>,SizeArray> & dest,
-                std::array<std::complex<FReal>,SizeArray> const & source) const
+    void addall(Expansion & dest, Expansion const & source) const
         { for(int i=0;i<SizeArray;i++) dest[i] += source[i]; }
 
     // Object attributes
@@ -741,43 +769,33 @@ class FRotationKernel
       * The result is copied in vec.
       * Please see the structure of dlmk to understand this function.
       */
-    static void RotationYWithDlmk(std::array<std::complex<FReal>,SizeArray> &vec, const FReal* dlmkCoef)
+    static void RotationYWithDlmk(Expansion &vec, const FReal* dlmkCoef)
         {
-        std::array<std::complex<FReal>,SizeArray> originalVec = vec; //copy
-        // index_lm == atLm(l,m) but progress iteratively to write the result
-        int index_lm = 0;
+        const Expansion originalVec = vec; //copy
+        int index_l0 = 0; // atLm(l,0)
         for(int l = 0 ; l <= P ; ++l)
             {
-            std::complex<FReal>* const originalVecAtL0 = originalVec.data() + index_lm;
-            for(int m = 0 ; m <= l ; ++m, ++index_lm )
+            const Coef* const o = originalVec.data() + index_l0;
+            for(int m = 0 ; m <= l ; ++m)
                 {
-                std::complex<FReal> res_lkm(0.0,0.0);
-                // To read all "m" value for current "l"
-                std::complex<FReal>* iterOriginalVec = originalVecAtL0;
-                    { // for k == 0
-                    // same coef for real and imaginary
-                    const FReal re = (*dlmkCoef)*iterOriginalVec->real();
-                    const FReal im = (*dlmkCoef++)*iterOriginalVec->imag();
-                    res_lkm += std::complex<FReal>(re,im);
-                    iterOriginalVec++;
-                    }
-                for(int k = 1 ; k <= l ; ++k)
+                Coef res = dlmkCoef[0]*o[0]; // k == 0: same coef for real and imaginary
+                ++dlmkCoef;
+                for(int k = 1 ; k <= l ; ++k, dlmkCoef += 2)
                     {
-                    // coef contains first real value then imaginary
-                    const FReal re = (*dlmkCoef++)*iterOriginalVec->real();
-                    const FReal im = (*dlmkCoef++)*iterOriginalVec->imag();
-                    res_lkm += std::complex<FReal>(re,im);
-                    iterOriginalVec++;
+                    // dlmkCoef contains first the real coef then the imaginary one
+                    Coef d;
+                    setPairs(d,dlmkCoef[0],dlmkCoef[1]);
+                    res += d*o[k];
                     }
-                // save the result
-                vec[index_lm] = res_lkm;
+                vec[index_l0 + m] = res;
                 }
+            index_l0 += l + 1;
             }
         }
 
     /** This function is computing dest[:] *= src[:] */
-    static void RotationZVectorsMul(std::array<std::complex<FReal>,SizeArray> & dest, const std::complex<FReal>* src)
-        { for(int i=0;i<SizeArray;i++) dest[i] *= src[i]; }
+    static void RotationZVectorsMul(Expansion & dest, const std::complex<FReal>* src)
+        { for(int i=0;i<SizeArray;i++) mulComplex(dest[i],src[i]); }
 
     /** Return the position of a leaf from its tree coordinate
       * This is used only for the leaf
@@ -939,15 +957,15 @@ public:
       */
     void P2M(CellClass* const inPole, const ContainerClass* const inParticles)
         {
-        std::array<std::complex<FReal>,SizeArray> & w = inPole->getMultipole();
+        Expansion & w = inPole->getMultipole();
         const Eigen::Vector<FReal,Nodes::DIM> c = getLeafCenter(inPole->getCoordinate());
-        const auto & charges = inParticles->getChargeValues();
         const auto & positions = inParticles->getPositions();
         const FSize nb = inParticles->getNbParticles();
+        alignas(64) FReal sr[NV][SizeArray][W] = {}, si[NV][SizeArray][W] = {}; // sums over the blocks
         for(FSize i0 = 0 ; i0 < nb ; i0 += W)
             {
             // the unused elements of the last block keep a zero charge
-            alignas(64) FReal x[W]={}, y[W]={}, z[W]={}, q[W]={};
+            alignas(64) FReal x[W]={}, y[W]={}, z[W]={}, q[NV][W]={};
             alignas(64) FReal re[SizeArray][W], im[SizeArray][W];
             const int n = std::min<FSize>(W, nb - i0);
             for(int i=0;i<n;i++)
@@ -955,21 +973,27 @@ public:
                 x[i] = positions[i0+i].x() - c.x();
                 y[i] = positions[i0+i].y() - c.y();
                 z[i] = positions[i0+i].z() - c.z();
-                q[i] = charges[i0+i];
+                for(int v=0;v<NV;v++) { q[v][i] = inParticles->getChargeValues(v)[i0+i]; }
                 }
             solidHarmonics(x,y,z,re,im);
+            for(int v=0;v<NV;v++)
+                for(int k=0;k<SizeArray;k++)
+                    {
+                    #pragma omp simd
+                    for(int i=0;i<W;i++)
+                        {
+                        sr[v][k][i] += q[v][i]*re[k][i];
+                        si[v][k][i] += q[v][i]*im[k][i];
+                        }
+                    }
+            }
+        for(int v=0;v<NV;v++)
             for(int k=0;k<SizeArray;k++)
-                {
-                FReal sr(0), si(0);
-                #pragma omp simd reduction(+:sr,si)
                 for(int i=0;i<W;i++)
                     {
-                    sr += q[i]*re[k][i];
-                    si += q[i]*im[k][i];
+                    w[k][2*v] += sr[v][k][i];
+                    w[k][2*v+1] += si[v][k][i];
                     }
-                w[k] += std::complex<FReal>(sr,si);
-                }
-            }
         }
 
     /** M2M
@@ -994,7 +1018,7 @@ public:
         {
         // Get the translation coef for this level (same for all child)
         const auto & coef = M2MTranslationCoef[inLevel];
-        std::array<std::complex<FReal>,SizeArray> source_w; // buffer to copy the source w allocated once
+        Expansion source_w; // buffer to copy the source w allocated once
         // For all children
         for(int idxChild = 0 ; idxChild < 8 ; ++idxChild)
             {
@@ -1008,14 +1032,14 @@ public:
                 RotationYWithDlmk(source_w,DlmkCoefOTheta[idxChild]);
 
                 // Translate it
-                std::array<std::complex<FReal>,SizeArray> target_w;
+                Expansion target_w;
                 int index_lm = 0;
                 for(int l = 0 ; l <= P ; ++l )
                     {
                     for(int m = 0 ; m <= l ; ++m, ++index_lm )
                         {
                         // w{l,m}(a+b) = sum(j=m:l, b^(l-j)/(l-j)! w{j,m}(a)
-                        std::complex<FReal> w_lm(0.,0.);
+                        Coef w_lm{};
                         int index_jm = atLm(m,m);   // get atLm(l,m)
                         int index_l_minus_j = l-m;  // get l-j continuously
                         for(int j = m ; j <= l ; ++j, --index_l_minus_j, index_jm += j )
@@ -1039,7 +1063,7 @@ public:
     void M2L(CellClass* const inLocal, const CellClass* inInteractions[], const int neighborPositions[], const int inSize, const int inLevel)
         {
         // To copy the multipole data allocated once
-        std::array<std::complex<FReal>,SizeArray> source_w;
+        Expansion source_w;
         // For all children
         for(int idxExistingNeigh = 0 ; idxExistingNeigh < inSize ; ++idxExistingNeigh)
             {
@@ -1054,7 +1078,7 @@ public:
             RotationYWithDlmk(source_w,DlmkCoefM2LOTheta[idxNeigh]);
 
             // Transfer to u
-            std::array<std::complex<FReal>,SizeArray> target_u;
+            Expansion target_u;
             int index_lm = 0;
             for(int l = 0 ; l <= P ; ++l )
                 {
@@ -1062,15 +1086,18 @@ public:
                 for(int m = 0 ; m <= l ; ++m, ++index_lm )
                     {
                     // u{l,m}(a-b) = sum(j=|m|:P-l, (j+l)!/b^(j+l+1) w{j,-m}(a)
-                    std::complex<FReal> u_lm = std::complex<FReal> {0.,0.};
+                    Coef u_lm{};
                     int index_jl = m + l;       // get j+l
                     int index_jm = atLm(m,m);   // get atLm(l,m)
                     for(int j = m ; j <= P-l ; ++j, ++index_jl, index_jm += j )
                         {
-                        // coef = (j+l)!/b^(j+l+1), because {l,-m} => {l,m} conjugate -1^m with -i
-                        u_lm += minus_1_pow_m * coef[index_jl] * std::conj(source_w[index_jm]);
+                        // coef = (j+l)!/b^(j+l+1)
+                        u_lm += coef[index_jl] * source_w[index_jm];
                         }
-                    target_u[index_lm] = u_lm;
+                    // because {l,-m} => {l,m} conjugate -1^m with -i
+                    Coef conjugate;
+                    setPairs(conjugate,minus_1_pow_m,-minus_1_pow_m);
+                    target_u[index_lm] = conjugate*u_lm;
                     minus_1_pow_m = -minus_1_pow_m;
                     }
                 }
@@ -1103,7 +1130,7 @@ public:
     void L2L(const CellClass* const inLocal, CellClass* *const inChildren, const int inLevel)
         {
         const auto & coef = L2LTranslationCoef[inLevel]; //Get the translation coef for this level (same for all child)
-        std::array<std::complex<FReal>,SizeArray> source_u; // To copy the source local allocated once
+        Expansion source_u; // To copy the source local allocated once
         // For all children
         for(int idxChild = 0 ; idxChild < 8 ; ++idxChild)
             {
@@ -1117,13 +1144,13 @@ public:
                 RotationYWithDlmk(source_u,DlmkCoefMTheta[idxChild]);
 
                 // Translate
-                std::array<std::complex<FReal>,SizeArray> target_u;
+                Expansion target_u;
                 for(int l = 0 ; l <= P ; ++l )
                     {
                     for(int m = 0 ; m <= l ; ++m )
                         {
                         // u{l,m}(r-b) = sum(j=0:P, b^(j-l)/(j-l)! u{j,m}(r);
-                        std::complex<FReal> u_lm = std::complex<FReal> {0.,0.};
+                        Coef u_lm{};
                         int index_jm = atLm(l,m);   // get atLm(j,m)
                         int index_j_minus_l = 0;    // get l-j continously
                         for(int j = l ; j <= P ; ++j, ++index_j_minus_l, index_jm += j)
@@ -1154,14 +1181,13 @@ public:
       */
     void L2P(const CellClass* const inLocal, ContainerClass* const inParticles)
         {
-        std::array<std::complex<FReal>,SizeArray> const & u = inLocal->getLocal();
+        Expansion const & u = inLocal->getLocal();
         const Eigen::Vector<FReal,Nodes::DIM> c = getLeafCenter(inLocal->getCoordinate());
         const auto & positions = inParticles->getPositions();
-        std::vector<FReal> & potentials = inParticles->getPotentials();
         const FSize nb = inParticles->getNbParticles();
         for(FSize i0 = 0 ; i0 < nb ; i0 += W)
             {
-            alignas(64) FReal x[W]={}, y[W]={}, z[W]={}, pot[W]={};
+            alignas(64) FReal x[W]={}, y[W]={}, z[W]={}, pot[NV][W]={};
             alignas(64) FReal re[SizeArray][W], im[SizeArray][W];
             const int n = std::min<FSize>(W, nb - i0);
             for(int i=0;i<n;i++)
@@ -1177,11 +1203,15 @@ public:
                 for(int m=0;m<=l;m++,k++)
                     {
                     const FReal f = ((l & 1) ? -1 : 1)*(m ? 2 : 1);
-                    const FReal ur = f*u[k].real(), ui = f*u[k].imag();
-                    #pragma omp simd
-                    for(int i=0;i<W;i++) { pot[i] += ur*re[k][i] - ui*im[k][i]; }
+                    for(int v=0;v<NV;v++)
+                        {
+                        const FReal ur = f*u[k][2*v], ui = f*u[k][2*v+1];
+                        #pragma omp simd
+                        for(int i=0;i<W;i++) { pot[v][i] += ur*re[k][i] - ui*im[k][i]; }
+                        }
                     }
-            for(int i=0;i<n;i++) { potentials[i0+i] += pot[i]; }
+            for(int v=0;v<NV;v++)
+                for(int i=0;i<n;i++) { inParticles->getPotentials(v)[i0+i] += pot[v][i]; }
             }
         }
 
