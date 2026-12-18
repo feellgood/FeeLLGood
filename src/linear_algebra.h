@@ -89,9 +89,9 @@ public:
     /** build init guess for bicg solver */
     void buildInitGuess(std::vector<double> &G/**< [out] */) const;
 
-    /** call the solver, uses stabilized biconjugate gradient solver (bicg) with diagonal
-     * preconditionner, sparse matrix and vector are filled with multiThreading. Sparse matrix is
-     * row major. */
+    /** call the solver, uses stabilized biconjugate gradient solver (bicg) with a block diagonal
+     * preconditioner (2x2 block of each node), sparse matrix and vector are filled with
+     * multiThreading. Sparse matrix is row major. */
     bool solve(const timing &t_prm /**< [in] */);
 
     /** setter for DW_dz */
