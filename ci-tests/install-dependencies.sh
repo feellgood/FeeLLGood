@@ -91,11 +91,12 @@ if [ "$ID" = "rocky" ]; then
     cd ..
 
     # Download and install GMSH.
-    if [ ! -f "gmsh-4.8.4-source.tgz" ]; then
-        wget -nv https://gmsh.info/src/gmsh-4.8.4-source.tgz
+    gmsh_package="gmsh-4.15.2-source"
+    if [ ! -f "$gmsh_package.tgz" ]; then
+        wget -nv https://gmsh.info/src/$gmsh_package.tgz
     fi
-    tar -xzf gmsh-4.8.4-source.tgz
-    cd gmsh-4.8.4-source
+    tar -xzf $gmsh_package.tgz
+    cd $gmsh_package
     mkdir build
     cd build
     cmake -DDEFAULT=0 -DENABLE_BUILD_SHARED=1 ..
