@@ -187,6 +187,30 @@ Accuracy: the final energies of all these versions agree within $10^{-12}$, and
 $10^{-5}$). The potentials computed by one pass and by two passes agree within $7 \times 10^{-16}$
 of their maximum.
 
+### Laptop with AVX2
+
+Same meshes, magnetostatics per step in ms, on a laptop with an Intel Core i7-12700H (6 performance
+cores and 8 efficient cores, AVX2 without AVX-512), GCC 13.3, TBB, no MKL. With 6 threads, the
+process is bound to the performance cores, one thread per core; with 20 threads, it uses the whole
+processor:
+
+| mesh | threads | ScalFMM | P2P + loops + P2M/L2P | one pass | one pass relative to ScalFMM |
+|------|---------|---------|-----------------------|----------|------------------------------|
+| E2   | 6       | 96.5    | 79.6                  | **41.2** | -57 %                        |
+| E3   | 6       | 338     | 265                   | **126**  | -63 %                        |
+| E4   | 6       | 1850    | 1471                  | **698**  | -62 %                        |
+| E2   | 20      | 82.1    | 68.8                  | **35.9** | -56 %                        |
+| E3   | 20      | 267     | 213 to 429            | **104**  | -61 %                        |
+| E4   | 20      | 1500    | 1222                  | **624**  | -58 %                        |
+
+As above, each value is the median over the steps, then over three runs. The order of the versions
+was changed between the runs, because the processor reaches 90 to 99 °C and reduces its frequency:
+the absolute times depend on the cooling. The three runs of one case were too scattered for a median
+to be meaningful: their range is given.
+
+As with AVX-512, one pass takes about half the time of two passes. The whole time step is 41 to 54 %
+shorter than with ScalFMM, and the final energies agree within $10^{-12}$.
+
 ### Truncation of the expansions
 
 Relative error in norm 2 over the nodes of E4, compared with the direct sum, and time of the
@@ -330,4 +354,3 @@ evaluated.
   implementation of the kernel.
 - Allocate the kernel on the heap, then use $P = 11$: it is about three times more accurate than
   $P = 9$ for a magnetostatics 25 % longer. The effect on the isotropy remains to be measured.
-- Measure the speed on a processor limited to AVX2.
