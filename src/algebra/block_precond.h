@@ -1,6 +1,9 @@
 #ifndef BLOCK_PRECOND_H
 #define BLOCK_PRECOND_H
 
+#include <algorithm>
+#include <atomic>
+#include <execution>
 #include <stdexcept>
 #include <vector>
 
@@ -31,9 +34,12 @@ public:
         std::vector<char> dir(BS * nbBlocks, 0);
         for (const int i : ld)
             { dir[i] = 1; }
-        for (int n = 0; n < nbBlocks; n++)
+        // an exception thrown inside a parallel algorithm would terminate the program
+        std::atomic<bool> singular(false);
+        std::for_each(EXEC_POL, inv.begin(), inv.end(), [&](Block &inv_n)
             {
-            Eigen::Matrix<double, BS, BS> a;
+            const int n = &inv_n - inv.data();
+            Block a;
             for (int r = 0; r < BS; r++)
                 for (int c = 0; c < BS; c++)
                     {
@@ -41,25 +47,32 @@ public:
                     a(r, c) = (dir[I] || dir[J]) ? (r == c ? 1.0 : 0.0) : A(I, J);
                     }
             if (a.determinant() == 0.0)
-                { throw std::runtime_error("BlockDiagPrecond: singular diagonal block"); }
-            inv[n] = a.inverse();
-            }
+                { singular = true; }
+            else
+                { inv_n = a.inverse(); }
+            });
+        if (singular)
+            { throw std::runtime_error("BlockDiagPrecond: singular diagonal block"); }
         }
 
     /** y = M x, M being the block diagonal preconditioner */
     void apply(const std::vector<double> &x, std::vector<double> &y) const
         {
-        for (size_t n = 0; n < inv.size(); n++)
+        std::for_each(EXEC_POL, inv.begin(), inv.end(), [&](const Block &inv_n)
             {
+            const size_t n = &inv_n - inv.data();
             Eigen::Map<const Eigen::Matrix<double, BS, 1>> xb(&x[BS * n]);
             Eigen::Map<Eigen::Matrix<double, BS, 1>> yb(&y[BS * n]);
-            yb = inv[n] * xb;
-            }
+            yb = inv_n * xb;
+            });
         }
 
 private:
+    /** diagonal block of a node */
+    using Block = Eigen::Matrix<double, BS, BS>;
+
     /** inverses of the diagonal blocks */
-    std::vector<Eigen::Matrix<double, BS, BS>> inv;
+    std::vector<Block> inv;
     };
 
 }  // namespace algebra
