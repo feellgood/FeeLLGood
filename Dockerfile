@@ -10,7 +10,7 @@ COPY . FeeLLGood/
 
 # Install the build dependencies.
 RUN apt-get update && apt-get install -y sudo python3 python3-pip
-RUN bash FeeLLGood/ci-tests/install-dependencies.sh
+RUN bash FeeLLGood/ci-tests/install-dependencies.sh -g
 
 # Build and install.
 RUN cd FeeLLGood && \
@@ -28,7 +28,7 @@ LABEL website="https://feellgood.neel.cnrs.fr/"
 # Install the runtime libraries only (not the headers).
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    libyaml-cpp0.8 libduktape207 libann0 libtbb12 libgmsh4.14 && \
+    libyaml-cpp0.8 libduktape207 libann0 libtbb12 libgomp1 && \
     rm -rf /var/lib/apt/lists/*
 
 # Grab the compiled binary from the build stage.
