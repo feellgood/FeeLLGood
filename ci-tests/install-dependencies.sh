@@ -99,7 +99,7 @@ if [ "$ID" = "rocky" ]; then
     mkdir build
     cd build
     cmake -DDEFAULT=0 -DENABLE_BUILD_SHARED=1 ..
-    make
+    make -j $job_count
     sudo make install/strip
     cd ../..
 fi
