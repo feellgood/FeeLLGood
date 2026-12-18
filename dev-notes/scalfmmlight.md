@@ -24,15 +24,30 @@ the meshes E1 to E3 are described in [octree_height.md](octree_height.md).
 
 ## Computation of the potential
 
-Each call of `fmm::demag` computes one potential, either that of $\mathbf{u}$ or that of
-$\mathbf{v}$:
+`fmm::calc_demag` computes the potential of $\mathbf{u}$ (`phi`) and, with the default
+`FIRST_ORDER=OFF`, that of $\mathbf{v}$ (`phiv`), in a single pass of the FMM:
 
-1. the charges of the Gauss points are computed from the magnetization (`fmm::calc_charges`),
-   together with the corrections of the triangles for their own nodes
-   (`Tri::correctionCharges`);
+1. for each potential, the charges of the Gauss points are computed from $\mathbf{u}$ or
+   $\mathbf{v}$ (`fmm::calc_charges`), together with the corrections of the triangles for their own
+   nodes (`Tri::correctionCharges`);
 2. the charges are copied to the leaves, the potentials and the expansions are set to zero;
 3. the FMM algorithm is executed;
 4. the potentials are read from the leaves, and stored in the nodes.
+
+Steps 2 to 4 are done by `fmm::demag`.
+
+### Two potentials in one pass
+
+The two potentials are sums over the same particles, with different charges. The number of
+potentials, `NVALS`, is 2, or 1 with `FIRST_ORDER=ON`. It is a template parameter of the cells and
+of the particle containers, from which the kernel and P2P read it:
+
+- a leaf stores its positions once, and `NVALS` arrays of charges or potentials;
+- a coefficient $(l,m)$ of an expansion (`FRotationCell::Coef`) contains the real and imaginary
+  parts for each potential: (re, im, re, im).
+
+The pass shares between the potentials the traversal of the tree, the distances of P2P and the solid
+harmonics of P2M and L2P.
 
 ### Parallel loops
 
@@ -46,8 +61,10 @@ half of the time with 96 threads (see below).
 ### Near field (P2P)
 
 The inner loop of `FullRemote`, over the sources of a leaf, is vectorized by the compiler, with
-`#pragma omp simd reduction(+:tpo)`. The coordinates are read through a raw pointer: with GCC 15,
-no speedup was measured when they are read through the Eigen accessors `x()`, `y()` and `z()`.
+`#pragma omp simd reduction(+:tpo0,tpo1)`, one sum for each potential: the inverse of the distance
+is computed once, and multiplied by the two charges. The coordinates are read through a raw pointer:
+with GCC 15, no speedup was measured when they are read through the Eigen accessors `x()`, `y()` and
+`z()`.
 
 ### Expansions (P2M and L2P)
 
@@ -78,6 +95,18 @@ block are vectorized. The last block of a leaf is completed with zero charges.
 `unit-tests/ut_legendre.cpp` compares these harmonics with their definition in spherical
 coordinates, using `computeLegendre`, and checks their values at the center of the leaf.
 
+`unit-tests/ut_fmm.cpp` compares the potentials of the whole FMM with direct sums, with independent
+random charges for each potential.
+
+### Translations (M2M, M2L and L2L)
+
+A translation is a rotation that aligns the $z$ axis with the direction of the translation, a
+translation along $z$, and the inverse rotation. Its coefficients do not depend on the charges, and
+are real, or complex of modulus 1 for the rotations around $z$. With two potentials, a `Coef` fills
+an AVX register of 4 doubles, hence each operation handles both expansions. `Coef` is a vector type
+(attribute `vector_size` of GCC and Clang), defined by a specialization of `FExpansionCoef` for each
+value of `NVALS`: GCC 13 does not support this attribute when it depends on a template parameter.
+
 ## Speed
 
 ### Conditions
@@ -98,24 +127,30 @@ The compared versions are:
 - **scalar**: scalFMMlight at commit 5b4f3cda5, with a scalar P2P loop;
 - **P2P**: commit ae73b3f31 ("scalFMMlight: vectorize the P2P inner loop");
 - **P2P + loops + P2M/L2P**: commit f942a0978 ("scalFMMlight: vectorize P2M and L2P"), which also
-  includes commit d8408e99a ("Compute the FMM charges and potentials in parallel").
+  includes commit d8408e99a ("Compute the FMM charges and potentials in parallel");
+- **one pass**: commit fe1413dd7 ("Compute the potentials of u and v in one FMM pass").
+
+The versions before "one pass" compute the two potentials by two passes of the FMM.
 
 ### Results
 
 Magnetostatics per step (potentials of $\mathbf{u}$ and $\mathbf{v}$), as printed in verbose mode,
 in ms. Each value is the median over the steps, then over three runs:
 
-| mesh | threads | ScalFMM | scalar | P2P  | P2P + loops + P2M/L2P | last one relative to ScalFMM |
-|------|---------|---------|--------|------|-----------------------|------------------------------|
-| E2   | 8       | 51.5    | 127    | 53.0 | **38.8**              | -25 %                        |
-| E3   | 8       | 184     | 353    | 191  | **131**               | -29 %                        |
-| E4   | 8       | 969     | 1592   | 1023 | **718**               | -26 %                        |
-| E2   | 96      | 14.6    | 27.5   | 16.1 | **12.4**              | -15 %                        |
-| E3   | 96      | 53.7    | 65.2   | 53.4 | **25.1**              | -53 %                        |
-| E4   | 96      | 253     | 295    | 259  | **97**                | -62 %                        |
+| mesh | threads | ScalFMM | scalar | P2P  | P2P + loops + P2M/L2P | one pass | one pass relative to ScalFMM |
+|------|---------|---------|--------|------|-----------------------|----------|------------------------------|
+| E2   | 8       | 51.5    | 127    | 53.0 | 38.8                  | **20.8** | -60 %                        |
+| E3   | 8       | 184     | 353    | 191  | 131                   | **63.9** | -65 %                        |
+| E4   | 8       | 969     | 1592   | 1023 | 718                   | **342**  | -65 %                        |
+| E2   | 96      | 14.6    | 27.5   | 16.1 | 12.4                  | **8.9**  | -39 %                        |
+| E3   | 96      | 53.7    | 65.2   | 53.4 | 25.1                  | **16.4** | -69 %                        |
+| E4   | 96      | 253     | 295    | 259  | 97                    | **52.8** | -79 %                        |
 
-The whole time step is 11 to 19 % shorter than with ScalFMM, except for E2 with 96 threads (58 ms
-instead of 54 ms): this mesh is too small to benefit from so many threads.
+On E2 with 96 threads, the median of a run varies a lot: from 8.1 to 12.6 ms with one pass.
+
+With one pass, the whole time step is 36 to 44 % shorter than with ScalFMM with 8 threads, and 20 to
+22 % shorter on E3 and E4 with 96 threads. On E2 with 96 threads, it is not shorter (56 ms instead
+of 54 ms): this mesh is too small to benefit from so many threads.
 
 Time of each phase for one potential on E4, in ms, measured with temporary timers in a single run.
 "Loops" are the steps 1, 2 and 4 above:
@@ -130,11 +165,45 @@ Time of each phase for one potential on E4, in ms, measured with temporary timer
 | L2P   | 7.9                | 9.8               | 9.9            | 2.2            | 1.7             | 1.2             |
 | P2P   | 113.0              | 403.2             | 120.7          | 117.4          | 15.6            | 13.2            |
 
-M2L and P2P take most of the remaining time.
+With one pass, the phases compute both potentials. They are compared with twice the times of the
+columns "all":
+
+| phase | two passes, 8 threads | one pass, 8 threads | two passes, 96 threads | one pass, 96 threads |
+|-------|-----------------------|---------------------|------------------------|----------------------|
+| loops | 46.2                  | 41.0                | 15.0                   | 8.3                  |
+| P2M   | 39.6                  | 23.9                | 4.0                    | 2.2                  |
+| M2M   | 3.6                   | 1.7                 | 1.0                    | 0.6                  |
+| M2L   | 385.8                 | 151.6               | 47.4                   | 22.6                 |
+| L2L   | 3.8                   | 2.3                 | 1.6                    | 1.3                  |
+| L2P   | 4.4                   | 2.5                 | 2.4                    | 1.2                  |
+| P2P   | 234.8                 | 118.7               | 26.4                   | 15.1                 |
+
+For one pass, "loops" is the difference between the magnetostatics and the FMM. P2P takes the same
+time for two potentials as for one. The gain is larger on M2L, whose operations are vectorized only
+when the two expansions are handled together. M2L and P2P still take most of the time.
 
 Accuracy: the final energies of all these versions agree within $10^{-12}$, and
 `ci-tests/full_test.py` gives a relative error of $6.5 \times 10^{-7}$ on the energy (threshold
-$10^{-5}$).
+$10^{-5}$). The potentials computed by one pass and by two passes agree within $7 \times 10^{-16}$
+of their maximum.
+
+### Truncation of the expansions
+
+Relative error in norm 2 over the nodes of E4, compared with the direct sum, and time of the
+magnetostatics, for one pass and different values of $P$ (`scal_fmm::P`). The fields $\mathbf{u}$
+and $\mathbf{v}$ are smooth functions of the position, varying over the size of the sample, and the
+magnetostatics is computed alone, 30 times in a row (median):
+
+| $P$   | error (u) | error (v) | 8 threads | 96 threads |
+|-------|-----------|-----------|-----------|------------|
+| **9** | 2.5e-5    | 4.6e-5    | 342 ms    | 67 ms      |
+| 11    | 8.6e-6    | 1.3e-5    | 432 ms    | 84 ms      |
+| 13    | 3.2e-6    | 5.3e-6    | 551 ms    | 140 ms     |
+
+These times were measured with a prototype of "one pass", which computes the same operations.
+With $P \ge 11$, the precomputed coefficients of the kernel exceed the default size of the stack
+(8 MB), where the object `fmm` of `main` is created: feeLLGood would crash. $P$ cannot be increased
+without allocating them on the heap.
 
 ## Numerical isotropy
 
@@ -186,7 +255,9 @@ compared. They differ by the library, and by the computation of the solid harmon
 | light-cartesian | scalFMMlight  | recurrence on the cartesian coordinates      | f942a0978 |
 
 The computation of the harmonics is the only difference between light-spherical and
-light-cartesian: comparing them isolates the effect of the cartesian recurrence.
+light-cartesian: comparing them isolates the effect of the cartesian recurrence. These versions
+compute one potential per pass. The study also applies to commit fe1413dd7 (one pass for two
+potentials), which gives the same potentials to within rounding errors.
 
 Below, the rms deviations are relative to the rms value of $\phi$ or $|\mathbf{H}|$, and the
 maximal deviations are relative to the maximum of $|\phi|$ or $|\mathbf{H}|$.
@@ -253,11 +324,10 @@ evaluated.
 
 ## Possible improvements
 
-- Compute the potentials of $\mathbf{u}$ and $\mathbf{v}$ in a single pass: the distances of P2P
-  and the harmonics of P2M are the same for both.
-- Vectorize M2L, the longest phase on the large meshes.
+- Speed up M2L, the longest phase on the large meshes, for instance by handling several
+  translations together with the wider AVX-512 registers.
 - Check the threshold of 150 particles per leaf, as the relative costs of the phases depend on the
   implementation of the kernel.
-- Measure the accuracy, the isotropy and the time as a function of $P$. A larger $P$ should reduce
-  the effect of the octree, at the cost of a longer M2L.
+- Allocate the kernel on the heap, then use $P = 11$: it is about three times more accurate than
+  $P = 9$ for a magnetostatics 25 % longer. The effect on the isotropy remains to be measured.
 - Measure the speed on a processor limited to AVX2.
