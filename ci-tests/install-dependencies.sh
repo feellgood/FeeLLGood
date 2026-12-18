@@ -8,6 +8,7 @@
 # own risk.
 #
 # Options:
+#   -g  install static GMSH library from sources
 #   -u  install the libraries required for unit tests
 #   -d  install doxygen and graphviz
 
@@ -16,8 +17,9 @@
 # procedure.
 
 # Parse options.
-while getopts "ud" OPT; do
+while getopts "gud" OPT; do
     case "${OPT}" in
+        g) gmsh_static="yes";;
         u) unit_tests="true";;
         d) doxygen="true";;
         ?) exit 1;;
@@ -89,17 +91,28 @@ if [ "$ID" = "rocky" ]; then
     sudo cp lib/libANN.a /usr/local/lib/libann.a
     sudo cp --parents include/ANN/ANN.h /usr/local/
     cd ..
+fi
+
+if [ "$ID" = "rocky" -o "$gmsh_static" = "yes" ]; then
+
+    # Do we build a static or a dynamic library?
+    if [ "$gmsh_static" = "yes" ]; then
+        gmsh_build_type="LIB"
+    else
+        gmsh_build_type="SHARED"
+    fi
 
     # Download and install GMSH.
-    if [ ! -f "gmsh-4.8.4-source.tgz" ]; then
-        wget -nv https://gmsh.info/src/gmsh-4.8.4-source.tgz
+    gmsh_package="gmsh-4.15.2-source"
+    if [ ! -f "$gmsh_package.tgz" ]; then
+        wget -nv https://gmsh.info/src/$gmsh_package.tgz
     fi
-    tar -xzf gmsh-4.8.4-source.tgz
-    cd gmsh-4.8.4-source
+    tar -xzf $gmsh_package.tgz
+    cd $gmsh_package
     mkdir build
     cd build
-    cmake -DDEFAULT=0 -DENABLE_BUILD_SHARED=1 ..
-    make
+    cmake -DDEFAULT=0 -DENABLE_BUILD_$gmsh_build_type=1 ..
+    make -j $job_count
     sudo make install/strip
     cd ../..
 fi
