@@ -10,10 +10,10 @@ using namespace Nodes;
 
     spinAcc::spinAcc(const Settings &mySettings /**< [in] */,
             Mesh::mesh &_msh /**< [in] ref to the mesh */,
-            const double _tol /**< [in] tolerance for bicg_dir solver */,
+            const double _tol /**< [in] tolerance for bicg_dir_prec solver */,
             const int max_iter /**< [in] maximum number of iterations */):
             solver<DIM_PB_SPIN_ACC>(_msh, mySettings.paramTetra, mySettings.paramTriangle,
-                                    "bicg_dir", _tol, mySettings.verbose, max_iter)
+                                    "bicg_dir_prec", _tol, mySettings.verbose, max_iter)
         {
         if (mySettings.spin_acc)
             {

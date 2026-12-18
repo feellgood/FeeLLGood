@@ -29,7 +29,7 @@ class spinAcc : public solver<DIM_PB_SPIN_ACC>
      * */
     spinAcc(const Settings &mySettings /**< [in] */,
             Mesh::mesh &_msh /**< [in] ref to the mesh */,
-            const double _tol /**< [in] tolerance for bicg_dir solver */,
+            const double _tol /**< [in] tolerance for bicg_dir_prec solver */,
             const int max_iter /**< [in] maximum number of iterations */);
 
     /** Dirichlet boundary conditions: all the surfaces with a fixed s (the surface with fixed normal
@@ -126,8 +126,8 @@ class spinAcc : public solver<DIM_PB_SPIN_ACC>
      * */
     void prepareExtraField(void) const;
 
-    /** solver, using biconjugate stabilized gradient, with diagonal preconditionner and Dirichlet
-     * boundary conditions */
+    /** solver, using biconjugate stabilized gradient, with a block diagonal preconditioner (3x3
+     * block of each node) and Dirichlet boundary conditions */
     bool solve(void);
 
     /** computes all contributions to matrix AE from tetrahedron tet (LHS)
