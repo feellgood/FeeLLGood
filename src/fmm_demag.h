@@ -82,7 +82,9 @@ public:
         insertCharges<Tetra::Tet, Tetra::NPI>(msh.tet, msh.magTet, idxPart, msh.c);
         insertCharges<Triangle::Tri, Triangle::NPI>(msh.tri, msh.magTri, idxPart, msh.c);
 
-        srcDen.resize( msh.magTri.size()*Triangle::NPI + msh.magTet.size()*Tetra::NPI );
+        srcDen_tet.resize(msh.magTet.size());
+        srcDen_tri.resize(msh.magTri.size());
+        
         corr.resize(msh.magNode.size());
         triCorr.resize(msh.magTri.size());
 
@@ -117,8 +119,12 @@ public:
     const std::vector<Triangle::prm> &prmTriangle;
 
 private:
-    /** sources: both surface and volume charges */
-    std::vector<double> srcDen;
+    /** sources: volume charges */
+    std::vector<Eigen::Matrix<double,Tetra::NPI,1>> srcDen_tet;
+
+    /** sources: surface charges */
+    std::vector<Eigen::Matrix<double,Triangle::NPI,1>> srcDen_tri;
+
 
     /** contributions of the magnetic triangles to corr */
     std::vector<Eigen::Matrix<double,Triangle::N,1>> triCorr;
@@ -201,26 +207,25 @@ private:
     void calc_charges(const std::function<const Eigen::Vector3d(const Nodes::Node&)>& getter,
             Mesh::mesh &msh)
         {
-        const size_t nbTet = msh.magTet.size();
-        #pragma omp parallel for schedule(static)
-        for (size_t k = 0; k < nbTet; k++)
+        std::transform(std::execution::par,msh.magTet.begin(),msh.magTet.end(),srcDen_tet.begin(),[this,&msh,&getter](const int idx) 
             {
-            const Tetra::Tet &t = msh.tet[msh.magTet[k]];
-            Eigen::Map<Eigen::Matrix<double,Tetra::NPI,1>> result(&srcDen[k * Tetra::NPI]);
-            result = t.charges(prmTetra[t.idxPrm].Ms, getter);
-            }
+            const Tetra::Tet &t = msh.tet[idx];
+            return t.charges(prmTetra[t.idxPrm].Ms, getter); 
+            });
+
+        std::transform(std::execution::par,msh.magTri.begin(),msh.magTri.end(),srcDen_tri.begin(),[this,&msh,&getter](const int idx) 
+            {
+            const Triangle::Tri &f = msh.tri[idx];
+            return f.charges(f.dMs, getter); 
+            });
+
+        std::transform(std::execution::par,msh.magTri.begin(),msh.magTri.end(),triCorr.begin(),[this,&msh,&getter](const int idx) 
+            {
+            const Triangle::Tri &f = msh.tri[idx];
+            return f.correctionCharges(getter,f.charges(f.dMs, getter)); 
+            });
 
         const size_t nbTri = msh.magTri.size();
-        #pragma omp parallel for schedule(static)
-        for (size_t k = 0; k < nbTri; k++)
-            {
-            const Triangle::Tri &f = msh.tri[msh.magTri[k]];
-            const Eigen::Matrix<double,Triangle::NPI,1> result = f.charges(f.dMs, getter);
-            for (int i = 0; i < Triangle::NPI; i++)
-                { srcDen[nbTet * Tetra::NPI + k * Triangle::NPI + i] = result(i); }
-            triCorr[k] = f.correctionCharges(getter, result);
-            }
-
         // sequential: a node belongs to several triangles
         std::fill(corr.begin(), corr.end(), 0);
         for (size_t k = 0; k < nbTri; k++)
@@ -231,6 +236,27 @@ private:
             }
         }
 
+    /** return charge value from global index k */
+    double getSrcDen(Mesh::mesh &msh, const int k) const
+        {
+        double val;
+        const int nbTet = msh.magTet.size();
+        if (k < nbTet * Tetra::NPI)
+            {
+            const int a = k / Tetra::NPI;
+            const int b = k % Tetra::NPI;
+            val = srcDen_tet[a][b];
+            }
+        else
+            {
+            int kbis = k - nbTet * Tetra::NPI;
+            const int a = kbis / Triangle::NPI;
+            const int b = kbis % Triangle::NPI;
+            val = srcDen_tri[a][b];
+            }
+        return val;
+        }
+
     /**
     computes the demag field, with (getter  = u,setter = phi) or (getter = v,setter = phi_v)
     */
@@ -238,8 +264,8 @@ private:
                const std::function<void(Nodes::Node &, const double)>& setter, Mesh::mesh &msh)
         {
         calc_charges(getter, msh);
-
         const size_t nbMagNodes = msh.magNode.size();
+        
         // reset target potentials to zero and set source charges
         #pragma omp parallel for schedule(static)
         for (size_t k = 0; k < leaves.size(); k++)
@@ -248,7 +274,7 @@ private:
             const int nbParticlesInLeaf = sources->getNbParticles();
             const auto &indexes = sources->getIndexes();
             for (int idxPart = 0; idxPart < nbParticlesInLeaf; ++idxPart)
-                { sources->setChargeValue(idxPart, srcDen[indexes[idxPart] - nbMagNodes]); }
+                { sources->setChargeValue(idxPart, getSrcDen(msh, indexes[idxPart] - nbMagNodes)); }
             leaves[k]->getTargets()->setPotentialsToZero();
             }
 
