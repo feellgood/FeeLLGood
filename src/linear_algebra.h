@@ -39,7 +39,7 @@ public:
     */
     LinAlgebra(Settings &s /**< [in] */, Mesh::mesh &my_msh /**< [in] */)
         : solver<DIM_PB_MAG>(
-            my_msh, s.paramTetra, s.paramTriangle, "bicg_dir", s.TOL, s.verbose, s.MAXITER,
+            my_msh, s.paramTetra, s.paramTriangle, "bicg_dir_prec", s.TOL, s.verbose, s.MAXITER,
             [this](const Mesh::Edge edge){ return msh->magNode[edge.first] && msh->magNode[edge.second]; }
         ),
         verbose(s.verbose),
