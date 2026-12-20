@@ -150,25 +150,30 @@ diagonal preconditioner, with the same `max(dt)`:
 The average magnetization is therefore not sufficient to detect the problem: the total energy has to
 be checked. It should decrease to a constant value when the applied field is constant.
 
-The threshold is between 2 and 3 ps. Simulations with the blocks, from the same state at 1.4 ns,
+`max(dt)` = 1 ps is the recommended value. Simulations with the blocks, from the same state at 1.4 ns,
 under the first field:
 
-| `max(dt)` | tolerance | $E_{tot}$ at 3 ns, difference with the diagonal at 5 ps | relaxes |
+| `max(dt)` | $E_{tot}$ at 3 ns, difference with the diagonal at 5 ps | short waves at 2.9 ns | behaviour of the short waves |
 |---|---|---|---|
-| 5 ps | 1e-6 | +1.6e-20 J | no |
-| 5 ps | 1e-9 | +1.7e-20 J | no |
-| 3 ps | 1e-6 | +1.3e-20 J | no |
-| 2 ps | 1e-6 | +8e-23 J | yes |
-| 1 ps | 1e-6 | -7e-24 J | yes |
-| 0.5 ps | 1e-6 | -4e-24 J | yes |
+| 5 ps | +1.6e-20 J | 5e-3 | large, sustained |
+| 3 ps | +1.3e-20 J | 4e-3 | large, sustained |
+| 2 ps | +8e-23 J | 1e-5 | slowly growing |
+| 1.5 ps | +4e-23 J | 9e-7 | damped |
+| 1 ps | -7e-24 J | 8e-7 | damped |
 
-The total energy is -3.08e-18 J. At 2 ps the magnetization relaxes, but $\langle\mathbf{u}\rangle$
-deviates by up to 2e-3 on the way. When `max(dt)` is reduced to 1 ps at 3.08 ns, the excess of energy is
-divided by more than 100 in 0.12 ns.
+The short waves are measured by the rms value of $u_z$ in the middle plane, for the wavelengths between
+6 and 17 nm. The total energy is -3.08e-18 J. At 2 ps the energy decreases normally, but the short waves
+double between 2 and 2.9 ns: this value is not safe. When `max(dt)` is reduced to 1 ps at 3.08 ns, the
+excess of energy is divided by more than 100 in 0.12 ns.
+
+### Origin
+
+More than 90 % of the spectral power of the deviation is in spin waves of 10 to 15 nm wavelength,
+uniform through the thickness. Their period is 3 to 6 ps.
 
 The cause is the time step, not the preconditioner:
 
-- With the blocks, a more accurate solution of the linear system does not change the result.
+- With the blocks and `max(dt)` = 5 ps, a tolerance of 1e-9 does not change the result.
 - The diagonal does not relax either when it is allowed to make larger time steps. With `max(iter)` =
   20000 instead of 700, `max(dt)` = 5 ps, and the same initial state, the excess of total energy
   decreases to 3.4e-22 J at 2.6 ns, then increases to 2.6e-21 J at 3 ns. The effect is weaker than with
@@ -177,8 +182,43 @@ The cause is the time step, not the preconditioner:
 
 With the diagonal and the default `max(iter)`, the failures of the solver, at about 1.2 ps, limit the
 time step and hide the effect. With the blocks the solver no longer fails, and `max(dt)` has to be set.
-The mechanism that maintains the precession while the time step is back to about 1 ps is not
-established.
+
+The time step is limited by the demagnetizing field. The exchange is implicit, but the
+demagnetizing field is explicit: it is computed from $\mathbf{u}$ and $\mathbf{v}$ at the end of the
+previous step.
+
+- Without the surface charges (`suppress_charges`), which produce most of the demagnetizing field of a
+  thin slab, the short waves do not grow, even with time steps of 5 ps. This changes the physical
+  problem: it is only a test of the scheme.
+- A linear stability analysis of the scheme, for plane waves in a uniformly magnetized film, gives
+  growing short waves with the explicit demagnetizing field, and none with an implicit one. It is
+  approximate: it places the threshold between 1 and 1.5 ps, below the one of the simulations.
+
+The same analysis suggests why the short waves persist when the time step is back to about 1 ps. The
+prefactor of the implicit exchange (`timing::set_dt`) brings a damping that depends on the ratio of
+the time step to `max(dt)`. A time step of 1 ps is stable with `max(dt)` = 1 ps, but not with
+`max(dt)` = 5 ps.
+
+### Number of layers
+
+The slab above has two layers of elements in its thickness. With four layers,
+`Cuboid([-250, -62.5, -1.5], [250, 62.5, 1.5], 250, 63, 4)` (80320 nodes), the behaviour is the same.
+Excess of total energy at 3 ns over `max(dt)` = 1 ps, with the same number of layers:
+
+| field (mT) | `max(dt)` | 2 layers | 4 layers |
+|---|---|---|---|
+| (-24.6, 4.3, 0) | 5 ps | +0.47 % | +0.44 % |
+| (-35.5, -6.3, 0) | 5 ps | +0.29 % | +0.33 % |
+
+At 2 ps, under the first field, the short waves also grow with four layers, from 6e-6 at 2 ns to 4e-5 at
+2.9 ns.
+
+The number of layers changes the solution itself. With `max(dt)` = 1 ps, between two and four layers,
+the total energy at 3 ns changes by 0.4 % (first field), and the first zero of
+$\langle u_x\rangle$ goes from 137.89 to 138.74 ps (first field) and from 136.52 to 137.43 ps (second
+field).
+
+### Comparison with `max(dt)` = 1 ps
 
 With `max(dt)` = 1 ps, the two preconditioners agree up to 5 ns, under both fields of the standard
 problem: the total energies at 5 ns are equal within 2e-9 (relative), and the deviation between the
@@ -193,5 +233,5 @@ preconditioners does not exceed the one between two runs with the diagonal. The 
 The relaxation with $\alpha = 1$ is not affected: with `max(dt)` = 5 ps, the states at 2 ns differ by
 less than 0.002°.
 
-The value of 1 ps holds for this mesh and this material. In another case, check that the results no
+The value of 1 ps holds for this slab and this material. In another case, check that the results no
 longer change when `max(dt)` is divided by two.
