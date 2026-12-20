@@ -45,9 +45,9 @@ settings = {
 # Expected outcome. It depends on whether feeLLGood was compiled in ONE_GAUSS_POINT mode.
 val = subprocess.check_output(["../src/feellgood","--version"])
 if b'ONE_GAUSS_POINT=ON' in val:
-    expected = { "m": [0.307432, 0.476202, -0.823843], "E_tot": -4.446980e-19 }
+    expected = { "m": [0.307770, 0.474787, -0.824533], "E_tot": -4.449624e-19 }
 else:
-    expected = { "m": [0.307542, 0.475877, -0.823989], "E_tot": -4.445605e-19 }
+    expected = { "m": [0.307879, 0.474461, -0.824680], "E_tot": -4.448251e-19 }
 
 # Run the simulation.
 sys.stdout.flush()

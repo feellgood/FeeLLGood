@@ -48,7 +48,14 @@ public:
         }
 
     /** to perform some second order corrections, an effective \f$ \alpha \f$ is computed here with
-     * a piecewise formula, dt is the reduced time step
+     * a piecewise formula, dt is the reduced time step.
+     * With \f$ h = u \cdot H_{eff} \f$, the second order term is \f$ dt \, h / 2 \f$:
+     * - if \f$ h > 0 \f$, it increases \f$ \alpha \f$ and is added as it is. Bounding it would
+     *   make the scheme lose its second order in a strong field, and an undamped precession could
+     *   remain.
+     * - if \f$ h \le 0 \f$, it decreases \f$ \alpha \f$. It is regularized and bounded, to keep the
+     *   effective \f$ \alpha \f$ positive, and so the linear system well posed.
+     *
      * damping alpha depends on the Gauss point (especially for absorbing ends) */
     template <int NPI>
     Eigen::Matrix<double,NPI,1> get_alpha_eff(
@@ -64,12 +71,7 @@ public:
             const double M = 2. * alpha * r / dt;
             const double h = uHeff(npi);
             if (h > 0.)
-                {
-                if (h > M)
-                    a_eff(npi) = alpha*(1.+r);
-                else
-                    a_eff(npi) = alpha + dt / 2. * h;
-                }
+                a_eff(npi) = alpha + dt / 2. * h;
             else
                 {
                 if (h < -M)
