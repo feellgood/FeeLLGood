@@ -34,6 +34,22 @@ BOOST_AUTO_TEST_CASE(timing_constructor, *boost::unit_test::tolerance(UT_TOL))
     BOOST_TEST(dt == sqrt(a * b));
     }
 
+BOOST_AUTO_TEST_CASE(relaxation_time, *boost::unit_test::tolerance(UT_TOL))
+    {
+    std::cout << "test the relaxation time TAUR\n";
+    const double ps = 1e-12 * gamma0;  // 1 ps in reduced time
+    BOOST_TEST(timing(1.0, 1e-3*ps, 0.5*ps).get_TAUR() == 50.*ps);
+    BOOST_TEST(timing(1.0, 1e-3*ps, 1.0*ps).get_TAUR() == 100.*ps);
+    BOOST_TEST(timing(1.0, 1e-3*ps, 5.0*ps).get_TAUR() == 100.*ps);
+    BOOST_TEST(timing(1.0, 1e-3*ps, 100.*ps).get_TAUR() == exp(1.)*100.*ps);
+
+    // the ratio dt/TAUR never exceeds 1/e
+    for (double dtmax = 0.1*ps; dtmax < 1e4*ps; dtmax *= 1.5)
+        {
+        BOOST_TEST(dtmax/timing(1.0, 1e-3*ps, dtmax).get_TAUR() <= exp(-1.));
+        }
+    }
+
 /*---------------------------------------*/
 /* second lvl tests : pure mathematics   */
 /*---------------------------------------*/

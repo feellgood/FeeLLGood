@@ -1,6 +1,9 @@
 #ifndef time_integration_h
 #define time_integration_h
 
+#include <algorithm>
+#include <cmath>
+
 #include "config.h"  // gamma0
 
 /** all timing parameters for integrating in time LLG with adaptative time-step and relaxation
@@ -15,7 +18,7 @@ public:
     /** constructor : fully initializes the timing parameters,
      initial time step initialized with geometric average of DTMIN and DTMAX */
     inline timing(const double _tf, const double _dtmin, const double _dtmax)
-        : tf(_tf), DTMIN(_dtmin), DTMAX(_dtmax), TAUR(100. * DTMAX), t(0)
+        : tf(_tf), DTMIN(_dtmin), DTMAX(_dtmax), TAUR(relaxation_time(DTMAX)), t(0)
         {
         set_dt(sqrt(DTMIN * DTMAX));
         }
@@ -93,6 +96,16 @@ public:
 
     /** getter for the physical time [s] */
     inline double get_t_phys() const { return t / gamma0; }
+
+    /** relaxation time TAUR of the stabilization of the exchange (reduced time) for the maximal
+     * time step dtmax: 100*dtmax, at most 100 ps. The stabilization of the short waves then does
+     * not weaken when larger time steps are allowed. TAUR is at least e*dtmax, so that
+     * dt/TAUR <= 1/e: t*|log(t)| increases on [0,1/e], and would vanish for dt = TAUR. */
+    static double relaxation_time(const double dtmax)
+        {
+        const double tau_max = 100e-12 * gamma0;  // 100 ps
+        return std::max(exp(1.) * dtmax, std::min(100. * dtmax, tau_max));
+        }
 
     /** getter for TAUR (in reduced time unit ) */
     inline double get_TAUR() const { return TAUR; }
