@@ -119,11 +119,71 @@ with the processors exchanged, mean of the two runs (a single run for the finest
 
 With the same sequence of time steps, the two preconditioners give the same
 $\langle\mathbf{u}\rangle$ within 3e-9 (slab of 48192 nodes) to 2e-7 (bulk DMI). The sequences
-differ when the solver fails with the diagonal: the deviation, up to a few 1e-3, remains below the effect of the time step control. In
-the reversal above:
+differ when the solver fails with the diagonal. In the reversal above (200 ps), the deviation remains
+below the effect of the time step control:
 
 | change | max deviation of $\langle\mathbf{u}\rangle$ |
 |---|---|
 | tolerance 1e-9 instead of 1e-6, with the blocks | 8e-8 |
 | diagonal instead of blocks | 3.4e-3 |
 | `max(du)` 0.01 instead of 0.02, with the blocks | 1.6e-2 |
+
+This no longer holds in longer simulations with a low damping, see below.
+
+## Choice of `max(dt)` with a low damping
+
+With $\alpha = 0.02$ and `max(dt)` = 5 ps, the slab above (48192 nodes) does not relax to its
+equilibrium. The time step, 0.2 to 1 ps during the reversal, increases when the magnetization slows
+down, and reaches 3 to 4 ps between 1 and 2 ns. Short-wavelength precession then appears, with local
+deviations of about 1°, and persists until the end of the simulation (5 ns). Afterwards, the limit
+on `max(du)` keeps the time step around 1 ps (90th percentile: 1.4 ps).
+
+This is visible on the energy, but hardly on the average magnetization. Deviations from the
+diagonal preconditioner, with the same `max(dt)`:
+
+| quantity | field (-24.6, 4.3, 0) mT | field (-35.5, -6.3, 0) mT |
+|---|---|---|
+| exchange energy, mean from 3 to 5 ns | +44 % | +52 % |
+| total energy, mean from 4 to 5 ns | +0.56 % | +0.29 % |
+| $\langle\mathbf{u}\rangle$, maximum over 5 ns | 3.8e-3 | 7.5e-3 |
+
+The average magnetization is therefore not sufficient to detect the problem: the total energy has to
+be checked. It should decrease to a constant value when the applied field is constant.
+
+The threshold is between 2 and 3 ps. Simulations with the blocks, from the same state at 1.4 ns,
+under the first field:
+
+| `max(dt)` | tolerance | $E_{tot}$ at 3 ns, difference with the diagonal at 5 ps | relaxes |
+|---|---|---|---|
+| 5 ps | 1e-6 | +1.6e-20 J | no |
+| 5 ps | 1e-9 | +1.7e-20 J | no |
+| 3 ps | 1e-6 | +1.3e-20 J | no |
+| 2 ps | 1e-6 | +8e-23 J | yes |
+| 1 ps | 1e-6 | -7e-24 J | yes |
+| 0.5 ps | 1e-6 | -4e-24 J | yes |
+
+The total energy is -3.08e-18 J. At 2 ps the magnetization relaxes, but $\langle\mathbf{u}\rangle$
+deviates by up to 2e-3 on the way. When `max(dt)` is reduced to 1 ps at 3.08 ns, the excess of energy is
+divided by more than 100 in 0.12 ns.
+
+A more accurate solution of the linear system does not change the result: the cause is the time
+step, not the preconditioner. With the diagonal, the failures of the solver, at about 1.2 ps, limit
+the time step and hide the effect. With the blocks the solver no longer fails, and `max(dt)` has to be
+set. The mechanism that maintains the precession while the time step is back to about 1 ps is not
+established.
+
+With `max(dt)` = 1 ps, the two preconditioners agree up to 5 ns, under both fields of the standard
+problem: the total energies at 5 ns are equal within 2e-9 (relative), and the deviation between the
+preconditioners does not exceed the one between two runs with the diagonal. The blocks remain faster
+(24 cores of an AMD EPYC 9654 per simulation, mean of two runs, 5 ns):
+
+| field (mT) | iterations, diagonal | blocks | failures, diagonal | blocks | total time, diagonal | blocks |
+|---|---|---|---|---|---|---|
+| (-24.6, 4.3, 0) | 271 | 23 | 65 | 0 | 5337 s | 2249 s |
+| (-35.5, -6.3, 0) | 192 | 19 | 105 | 0 | 5674 s | 2846 s |
+
+The relaxation with $\alpha = 1$ is not affected: with `max(dt)` = 5 ps, the states at 2 ns differ by
+less than 0.002°.
+
+The value of 1 ps holds for this mesh and this material. In another case, check that the results no
+longer change when `max(dt)` is divided by two.
