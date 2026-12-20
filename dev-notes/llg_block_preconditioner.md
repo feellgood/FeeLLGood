@@ -166,10 +166,18 @@ The total energy is -3.08e-18 J. At 2 ps the magnetization relaxes, but $\langle
 deviates by up to 2e-3 on the way. When `max(dt)` is reduced to 1 ps at 3.08 ns, the excess of energy is
 divided by more than 100 in 0.12 ns.
 
-A more accurate solution of the linear system does not change the result: the cause is the time
-step, not the preconditioner. With the diagonal, the failures of the solver, at about 1.2 ps, limit
-the time step and hide the effect. With the blocks the solver no longer fails, and `max(dt)` has to be
-set. The mechanism that maintains the precession while the time step is back to about 1 ps is not
+The cause is the time step, not the preconditioner:
+
+- With the blocks, a more accurate solution of the linear system does not change the result.
+- The diagonal does not relax either when it is allowed to make larger time steps. With `max(iter)` =
+  20000 instead of 700, `max(dt)` = 5 ps, and the same initial state, the excess of total energy
+  decreases to 3.4e-22 J at 2.6 ns, then increases to 2.6e-21 J at 3 ns. The effect is weaker than with
+  the blocks, as the solver still fails in 140 solves out of 1539: the time step exceeds 2 ps during
+  only 18 % of the simulated time.
+
+With the diagonal and the default `max(iter)`, the failures of the solver, at about 1.2 ps, limit the
+time step and hide the effect. With the blocks the solver no longer fails, and `max(dt)` has to be set.
+The mechanism that maintains the precession while the time step is back to about 1 ps is not
 established.
 
 With `max(dt)` = 1 ps, the two preconditioners agree up to 5 ns, under both fields of the standard
