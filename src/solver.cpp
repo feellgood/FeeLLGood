@@ -2,6 +2,7 @@
 #include "linear_algebra.h"
 
 #include "algebra/bicg.h"
+#include "algebra/block_precond.h"
 
 bool LinAlgebra::solve(const timing &t_prm)
     {
@@ -44,11 +45,16 @@ bool LinAlgebra::solve(const timing &t_prm)
         }
     /*
      *bicg with Dirichlet boundary conditions is used to mask non-magnetic mesh regions, the
-     Dirichlet values are zeros, so a specific bicg_dir is called assuming those zeros, instead of
-     the standard one.
+     Dirichlet values are zeros. The preconditioner is the inverse of the 2x2 block of each node:
+     the diagonal of K only holds the precession term, the damping and exchange ones are
+     off-diagonal.
      * */
     buildInitGuess(Xw);
-    algebra::bicg_dir<double>(iter, K, Xw, L_rhs, lvd);
+    const std::vector<double> xd(Xw.size(), 0.0);
+    const algebra::BlockDiagPrecond<DIM_PB_MAG> precond(K, NOD, lvd);
+    algebra::bicg_dir_prec(iter, K, Xw, L_rhs, xd, lvd,
+                           [&precond](const std::vector<double> &p, std::vector<double> &phat)
+                           { precond.apply(p, phat); });
 
     if ((iter.status == algebra::ITER_OVERFLOW)
             || (iter.status == algebra::CANNOT_CONVERGE)

@@ -267,5 +267,100 @@ BOOST_AUTO_TEST_CASE(spin_like_block_precond_solver)
     BOOST_CHECK( err < _TOL );
     }
 
+/*
+llg_like_coefficients builds a matrix with the structure of the LLG one. The unknowns of node i are
+the components of v_i on an orthonormal basis (p_i, q_i) of the plane normal to a random unit vector
+u_i. The rows are projected on (q_i, p_i), in this order. The operator is
+v_i -> mass (v_i + u_i x v_i) + sum_j L_ij v_j, L being the Laplacian of a random graph (exchange)
+multiplied by the coefficient exchange
+*/
+void llg_like_coefficients(const int nbNod, const double mass, const double exchange,
+                           std::mt19937 &gen, std::vector<MatrixCoefficient> &coefficients)
+    {
+    std::uniform_real_distribution<> distrib(-1.0, 1.0);
+    std::uniform_int_distribution<> node(0, nbNod - 1);
+    std::vector<Eigen::Vector3d> u(nbNod), p(nbNod), q(nbNod);
+    for (int i = 0; i < nbNod; i++)
+        {
+        u[i] = Eigen::Vector3d(distrib(gen), distrib(gen), distrib(gen)).normalized();
+        p[i] = u[i].unitOrthogonal();
+        q[i] = u[i].cross(p[i]);
+        }
+    auto add_block = [&](const int i, const int j, const Eigen::Matrix3d &a)
+        {
+        coefficients.push_back({2*i,     2*j,     q[i].dot(a*p[j])});
+        coefficients.push_back({2*i,     2*j + 1, q[i].dot(a*q[j])});
+        coefficients.push_back({2*i + 1, 2*j,     p[i].dot(a*p[j])});
+        coefficients.push_back({2*i + 1, 2*j + 1, p[i].dot(a*q[j])});
+        };
+    const Eigen::Matrix3d Id = Eigen::Matrix3d::Identity();
+    for (int i = 0; i < nbNod; i++)
+        {
+        Eigen::Matrix3d cross; // cross*v = u_i x v
+        cross << 0, -u[i].z(), u[i].y(),  u[i].z(), 0, -u[i].x(),  -u[i].y(), u[i].x(), 0;
+        add_block(i, i, mass*(Id + cross));
+        }
+    for (int k = 0; k < 6*nbNod; k++)
+        {
+        const int i = node(gen), j = node(gen);
+        if (i == j) continue;
+        add_block(i, i, exchange*Id);
+        add_block(j, j, exchange*Id);
+        add_block(i, j, -exchange*Id);
+        add_block(j, i, -exchange*Id);
+        }
+    }
+
+/*
+llg_like_block_precond_solver: with a dominant exchange (large time step), the diagonal of the LLG
+matrix only holds the small precession term. bicg_dir_prec with the 2x2 block diagonal
+preconditioner solves the system, with homogeneous Dirichlet conditions on some nodes (as the non
+magnetic ones), in fewer iterations than with the diagonal preconditioner
+*/
+BOOST_AUTO_TEST_CASE(llg_like_block_precond_solver)
+    {
+    const int MAX_ITER = 1000;
+    const double _TOL = 1e-8;
+    const int nbNod = 2000;
+    const int N = 2*nbNod;
+    std::mt19937 gen(my_seed());
+    std::vector<MatrixCoefficient> coefficients;
+    llg_like_coefficients(nbNod, 1.0, 2.0, gen, coefficients);
+    algebra::SparseMatrix A = buildSparseMat(N, coefficients);
+
+    std::uniform_real_distribution<> distrib(-1.0, 1.0);
+    std::vector<double> b(N), xd(N, 0.0);
+    for (double &bi : b) bi = distrib(gen);
+    std::vector<int> ld;  // Dirichlet: the 2 components of the first 10 nodes
+    for (int i = 0; i < 2*10; i++)
+        { ld.push_back(i); }
+
+    algebra::iteration<double> iter_diag("bicg_dir",_TOL,false,MAX_ITER);
+    std::vector<double> x_diag(N, 0.0);
+    algebra::bicg_dir(iter_diag, A, x_diag, b, xd, ld);
+
+    algebra::iteration<double> iter_block("bicg_dir_prec",_TOL,false,MAX_ITER);
+    std::vector<double> x(N, 0.0);
+    algebra::BlockDiagPrecond<2> M(A, nbNod, ld);
+    algebra::bicg_dir_prec(iter_block, A, x, b, xd, ld,
+                           [&M](const std::vector<double> &p, std::vector<double> &phat)
+                           { M.apply(p, phat); });
+    std::cout << "#iterations: diagonal " << iter_diag.get_iteration()
+              << ", block diagonal " << iter_block.get_iteration() << std::endl;
+    BOOST_CHECK( iter_block.status == algebra::CONVERGED );
+    BOOST_CHECK( iter_block.get_iteration() < iter_diag.get_iteration() );
+
+    for (const int i : ld)
+        { BOOST_CHECK( x[i] == 0.0 ); }
+    std::vector<double> r(N);
+    algebra::mult(A, x, r);
+    algebra::sub(b, r);     // r = Ax - b
+    algebra::applyMask(ld, r);
+    algebra::applyMask(ld, b);
+    const double err = algebra::norm(r)/algebra::norm(b);
+    std::cout << "norm(Ax - b)/norm(b) on the free components= " << err << std::endl;
+    BOOST_CHECK( err < _TOL );
+    }
+
 BOOST_AUTO_TEST_SUITE_END()
 
