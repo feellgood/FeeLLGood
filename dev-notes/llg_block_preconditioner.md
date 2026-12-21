@@ -161,15 +161,19 @@ under the first field:
 | 1.5 ps | +4e-23 J | 9e-7 | damped |
 | 1 ps | -7e-24 J | 8e-7 | damped |
 
-The short waves are measured by the rms value of $u_z$ in the middle plane, for the wavelengths between
-6 and 17 nm. The total energy is -3.08e-18 J. At 2 ps the energy decreases normally, but the short waves
-double between 2 and 2.9 ns: this value is not safe. When `max(dt)` is reduced to 1 ps at 3.08 ns, the
-excess of energy is divided by more than 100 in 0.12 ns.
+The short waves are measured by the rms value of $u_z$ in the middle plane, for the wavelengths
+between 6 and 17 nm. The total energy is -3.08e-18 J. At 2 ps the energy decreases normally up to
+3 ns, but the short waves double between 2 and 2.9 ns: this value is not safe. Simulated over 5 ns
+from the start, the scheme becomes unstable after about 3 ns: the total energy rises again from
+3.2 ns, and it is 0.4 % too high at 5 ns. The simulation at 1.5 ps lasted only up to 3 ns. When
+`max(dt)` is reduced to 1 ps at 3.08 ns, the excess of energy is divided by more than 100 in
+0.12 ns.
 
 ### Origin
 
 More than 90 % of the spectral power of the deviation is in spin waves of 10 to 15 nm wavelength,
-uniform through the thickness. Their period is 3 to 6 ps.
+uniform through the thickness. Their period is 3 to 6 ps, twice the time step: they are a numerical
+mode, not physical spin waves (see below).
 
 The cause is the time step, not the preconditioner:
 
@@ -183,9 +187,16 @@ The cause is the time step, not the preconditioner:
 With the diagonal and the default `max(iter)`, the failures of the solver, at about 1.2 ps, limit the
 time step and hide the effect. With the blocks the solver no longer fails, and `max(dt)` has to be set.
 
-The time step is limited by the demagnetizing field. The exchange is implicit, but the
-demagnetizing field is explicit: it is computed from $\mathbf{u}$ and $\mathbf{v}$ at the end of the
-previous step.
+The time step is limited by the demagnetizing field. The exchange is implicit. The demagnetizing
+field enters the right-hand side as
+
+```math
+\mathbf{H}_d(\mathbf{u}^n) + \theta\,\delta t\,\mathbf{H}_d(\mathbf{v}^{n-1})
+```
+
+The first term uses the magnetization at the start of the step, and is exact. The second one, of
+order $\delta t$, uses the velocity of the previous step instead of the unknown $\mathbf{v}^n$: it
+is explicit. Both are computed by `Fem::compute_all` at the end of the previous step.
 
 - Without the surface charges (`suppress_charges`), which produce most of the demagnetizing field of a
   thin slab, the short waves do not grow, even with time steps of 5 ps. This changes the physical
@@ -193,6 +204,26 @@ previous step.
 - A linear stability analysis of the scheme, for plane waves in a uniformly magnetized film, gives
   growing short waves with the explicit demagnetizing field, and none with an implicit one. It is
   approximate: it places the threshold between 1 and 1.5 ps, below the one of the simulations.
+
+The lag of the second term was measured at each time step, without any additional FMM: after a step,
+the magnetostatics gives $\mathbf{H}_d(\mathbf{v}^n)$, while the step has used
+$\mathbf{H}_d(\mathbf{v}^{n-1})$. The ratio of the rms values over the volume, under the first
+field, from the start (median over each interval):
+
+```math
+\frac{\lVert\mathbf{H}_d(\mathbf{v}^n)-\mathbf{H}_d(\mathbf{v}^{n-1})\rVert}{\lVert\mathbf{H}_d(\mathbf{v}^n)\rVert}
+```
+
+| `max(dt)` | 1 to 2 ns | 2 to 3 ns | 3 to 4 ns | 4 to 5 ns |
+|---|---|---|---|---|
+| 1 ps | 0.07 | 0.05 | 0.05 | 0.05 |
+| 2 ps | 0.10 | 0.19 | 1.38 | 1.36 |
+| 5 ps | 0.36 | 1.26 | 1.28 | 1.30 |
+
+When the scheme is stable, the lag is small and constant, and increases with the time step. When the
+short waves grow, it exceeds 1 and approaches 2: $\mathbf{v}^n \approx -\mathbf{v}^{n-1}$, the
+velocity changes sign at each time step. The lagged term then acts in the direction opposite to the
+exact one, and sustains the oscillation. Only the stabilization of the exchange damps it.
 
 The same analysis suggests why the short waves persist when the time step is back to about 1 ps. The
 prefactor of the implicit exchange (`timing::set_dt`) brings a damping that depends on the ratio of
