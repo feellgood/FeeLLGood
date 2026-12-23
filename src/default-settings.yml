@@ -295,8 +295,8 @@ demagnetizing_field_solver:
 
   # Number of threads to use, for this field and for all the other parallel
   # computations. The value 0 means to match the number of
-  # available processors (actually, hardware threads), as reported by
-  # sysconf(_SC_NPROCESSORS_ONLN).
+  # processors (actually, hardware threads) available to the process, as
+  # reported by omp_get_num_procs(). This takes taskset into account.
   nb_threads: 0
 
 # Parameters of the solver.

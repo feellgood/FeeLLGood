@@ -4,7 +4,8 @@
 #include <regex>
 #include <filesystem>
 #include <cmath>
-#include <unistd.h>  // sysconf(), gethostname(), pipe(), fork(), read(), write(), close()
+#include <omp.h>
+#include <unistd.h>  // gethostname(), pipe(), fork(), read(), write(), close()
 #include <sys/wait.h>
 
 #include "tags.h"
@@ -806,9 +807,9 @@ void Settings::read(YAML::Node yaml)
             }
 	    }  // spin_accumulation
 
-    // The number of available processors (actually, hardware threads) is the default for the number
-    // of threads to spin.
-    int available_cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
+    // The number of processors (actually, hardware threads) available to this process is the default
+    // for the number of threads to spin. It takes into account the CPU affinity set by taskset.
+    int available_cpu_count = omp_get_num_procs();
 
     YAML::Node solver = yaml["demagnetizing_field_solver"];
     if (solver && !solver.IsNull())
