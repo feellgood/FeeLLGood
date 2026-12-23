@@ -293,7 +293,8 @@ spin_accumulation:
 # Parameters for the computation of the demagnetizing field.
 demagnetizing_field_solver:
 
-  # Number of threads to use. The value 0 means to match the number of
+  # Number of threads to use, for this field and for all the other parallel
+  # computations. The value 0 means to match the number of
   # available processors (actually, hardware threads), as reported by
   # sysconf(_SC_NPROCESSORS_ONLN).
   nb_threads: 0

@@ -75,24 +75,23 @@ void mesh::infos(void) const
 
 double mesh::thiele(const int region /** region index, or -1 for all magnetic regions */) const
     {
-    double sum = std::transform_reduce(EXEC_POL,magTet.begin(),magTet.end(),0.0,std::plus<>(),
-            [this, region](const int idxElem)
-                {//the lambda computes sq(sum(grad(u))) on the tetrahedron indexed by idxElem
-                double val(0);
-                const Tetra::Tet &te = tet[idxElem];
-                if((te.idxPrm == region) || (region == -1))
-                    {
-                    Eigen::Matrix<double,Nodes::DIM,Tetra::N> u_nod;
-                    for (int i = 0; i< Tetra::N; i++)
-                        u_nod.col(i) = getNode_u(te.ind[i]);
-                
-                    Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> du_dz = u_nod * (te.da.col(Nodes::IDX_Z)).replicate(1,Tetra::NPI);
-                
-                    for(int npi=0;npi<Tetra::NPI;npi++)
-                        val += du_dz.col(npi).dot(du_dz.col(npi)) * te.weight[npi];
-                    }
-                return val;
-                });
+    double sum = 0;
+    #pragma omp parallel for schedule(static) reduction(+:sum)
+    for (size_t k = 0; k < magTet.size(); k++)
+        {// add the integral of sq(sum(grad(u))) on the tetrahedron
+        const Tetra::Tet &te = tet[magTet[k]];
+        if((te.idxPrm == region) || (region == -1))
+            {
+            Eigen::Matrix<double,Nodes::DIM,Tetra::N> u_nod;
+            for (int i = 0; i< Tetra::N; i++)
+                u_nod.col(i) = getNode_u(te.ind[i]);
+
+            Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> du_dz = u_nod * (te.da.col(Nodes::IDX_Z)).replicate(1,Tetra::NPI);
+
+            for(int npi=0;npi<Tetra::NPI;npi++)
+                sum += du_dz.col(npi).dot(du_dz.col(npi)) * te.weight[npi];
+            }
+        }
     double volume(totalMagVol);
     if (region != -1)
         { volume = settings.paramTetra[region].volume; }
@@ -105,17 +104,18 @@ double mesh::avg(const std::function<double(Nodes::Node, Nodes::index)>& getter 
                  Nodes::index d /**< [in] */,
                  int region /**< region index, or -1 for all magnetic regions */) const
     {
-    double sum = std::transform_reduce(EXEC_POL, magTet.begin(), magTet.end(), 0.0,
-                                       std::plus<>(),
-                                       [this, &getter, &d, region](const int &idxElem)
-                                       {
-                                       const Tetra::Tet &te = tet[idxElem];
-                                       if (te.idxPrm != region && region != -1)
-                                           return 0.0;
-                                       Eigen::Matrix<double,Tetra::NPI,1> val;
-                                       te.interpolation(getter, d, val);
-                                       return te.weight.dot(val);
-                                       });
+    double sum = 0;
+    #pragma omp parallel for schedule(static) reduction(+:sum)
+    for (size_t k = 0; k < magTet.size(); k++)
+        {
+        const Tetra::Tet &te = tet[magTet[k]];
+        if (te.idxPrm == region || region == -1)
+            {
+            Eigen::Matrix<double,Tetra::NPI,1> val;
+            te.interpolation(getter, d, val);
+            sum += te.weight.dot(val);
+            }
+        }
     double volume = (region == -1) ? totalMagVol : settings.paramTetra[region].volume;
     return sum / volume;
     }

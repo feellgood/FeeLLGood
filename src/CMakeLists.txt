@@ -33,7 +33,7 @@ ADD_EXECUTABLE(feellgood main.cpp ${HEADERS} ${SOURCES}
         ${CMAKE_CURRENT_BINARY_DIR}/default-settings.o)
 target_compile_options( feellgood PUBLIC -Wall -Wextra -O3 -march=native ${MKL_CFLAGS} )
 target_compile_definitions(feellgood PUBLIC
-        -DNDEBUG -DTBB_SUPPRESS_DEPRECATED_MESSAGES ${EIGEN_MKL_CFLAGS} )
+        -DNDEBUG ${EIGEN_MKL_CFLAGS} )
 
 if (MKL_FOUND)
     #option --no-as-needed for mkl, see
@@ -41,9 +41,9 @@ if (MKL_FOUND)
     target_link_options(feellgood PUBLIC "-Wl,--no-as-needed" )
     # not sure we really need it since --no-as-needed is default value, though there might be
     # a --as-needed before
-    TARGET_LINK_LIBRARIES(feellgood yaml-cpp duktape ann OpenMP::OpenMP_CXX ${TBB_LINK}
+    TARGET_LINK_LIBRARIES(feellgood yaml-cpp duktape ann OpenMP::OpenMP_CXX
             Eigen3::Eigen ${MKL_TARGET} ${GMSH_LIB})
 else()
-    TARGET_LINK_LIBRARIES(feellgood yaml-cpp duktape ann OpenMP::OpenMP_CXX ${TBB_LINK}
+    TARGET_LINK_LIBRARIES(feellgood yaml-cpp duktape ann OpenMP::OpenMP_CXX
             Eigen3::Eigen ${GMSH_LIB})
 endif()

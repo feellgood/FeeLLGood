@@ -22,7 +22,6 @@ reconstructing the matrix from scratch.
 #include <iostream>
 #include <cassert>
 #include <algorithm>
-#include <execution>
 #include <mutex>
 
 #include "../config.h"
@@ -159,14 +158,15 @@ public:
         {
         assert(X.size() == rows.size());
         assert(Y.size() == rows.size());
-        std::transform(EXEC_POL, rows.begin(), rows.end(), Y.begin(),
-            [&X](const SparseVector &row)
+        #pragma omp parallel for schedule(static)
+        for (size_t i = 0; i < rows.size(); ++i)
             {
+            const SparseVector &row = rows[i];
             double val = 0;
             for (size_t k = 0; k < row.indices.size(); ++k)
                 val += row.values[k] * X[row.indices[k]];
-            return val;
-            });
+            Y[i] = val;
+            }
         }
 
     /** Build a diagonal preconditioner D from this matrix. */

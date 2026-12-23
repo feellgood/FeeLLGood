@@ -9,10 +9,7 @@ mixed meshes are not allowed.
 
 #include <cmath>
 #include <algorithm>
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#include <execution>
-#pragma GCC diagnostic pop
+#include <numeric>
 
 #include "triangle.h"
 #include "node.h"
@@ -110,8 +107,8 @@ public:
                             { edges.push_back(std::minmax(te.ind[i], te.ind[j])); }
                         }
                     });
-        std::sort(EXEC_POL, edges.begin(), edges.end());
-        auto last = std::unique(EXEC_POL, edges.begin(), edges.end());
+        std::sort(edges.begin(), edges.end());
+        auto last = std::unique(edges.begin(), edges.end());
         edges.erase(last, edges.end());
         edges.shrink_to_fit();  // save memory, as this could be quite big
         magNode.resize(node.size());
@@ -183,8 +180,9 @@ public:
     /** call setBasis for all nodes, and update P matrix for all elements */
     inline void setBasis(const double r)
         {
-        std::for_each(EXEC_POL, node.begin(), node.end(),
-                      [&r](Nodes::Node &nod) { nod.setBasis(r); });
+        #pragma omp parallel for schedule(static)
+        for (size_t i = 0; i < node.size(); i++)
+            { node[i].setBasis(r); }
         }
 
     /** make_evol on i^th node */
@@ -194,8 +192,9 @@ public:
     /** call evolution for all the nodes */
     inline void evolution(void)
         {
-        std::for_each(EXEC_POL, node.begin(), node.end(),
-                      [](Nodes::Node &nod) { nod.evolution(); });
+        #pragma omp parallel for schedule(static)
+        for (size_t i = 0; i < node.size(); i++)
+            { node[i].evolution(); }
         }
 
     /** isobarycenter */
@@ -226,6 +225,23 @@ public:
      * simulation. If the node is not magnetic then it is set to NAN. */
     inline void init_distrib()
         {
+        // List of region indices each node belongs to, only needed if the initial magnetization
+        // depends on the regions.
+        std::vector<std::set<int>> nodeRegions;
+        if (settings.getMagType() != POSITION_ONLY)
+            {
+            nodeRegions.resize(node.size());
+            // skip region 0 (__default__) which should be empty
+            for (size_t regIdx = 1; regIdx < volumeRegions.size(); ++regIdx)
+                {
+                for (const int tetIdx : volumeRegions[regIdx])
+                    {
+                    for (int i = 0; i < Tetra::N; ++i)
+                        { nodeRegions[tet[tetIdx].ind[i]].insert(regIdx); }
+                    }
+                }
+            }
+
         for (int nodeIdx = 0; nodeIdx < int(node.size()); ++nodeIdx)
             {
             Nodes::Node &n = node[nodeIdx];
@@ -249,32 +265,11 @@ public:
                 continue;
                 }
 
-            // Get the list of region indices this node belongs to.
-            std::set<int> nodeRegions;
-            // skip region 0 (__default__) which should be empty
-            for (size_t regIdx = 1; regIdx < volumeRegions.size(); ++regIdx)
-                {
-                const std::vector<int> &regionTetras = volumeRegions[regIdx];
-                bool node_in_region = std::any_of(EXEC_POL,
-                    regionTetras.begin(), regionTetras.end(),
-                    [this, nodeIdx](const int tetIdx)
-                    {
-                    const Tetra::Tet &tetrahedron = tet[tetIdx];
-                    for (int i = 0; i < Tetra::N; ++i) // node of tetrahedron tetIdx
-                        {
-                        if (tetrahedron.ind[i] == nodeIdx)
-                            { return true; }
-                        }
-                    return false;
-                    });
-                if (node_in_region)
-                    { nodeRegions.insert(regIdx); }
-                }
-
             // Get the list of region names this node belongs to.
             std::vector<std::string> region_names;
-            region_names.resize(nodeRegions.size());
-            std::transform(nodeRegions.begin(), nodeRegions.end(), region_names.begin(),
+            region_names.resize(nodeRegions[nodeIdx].size());
+            std::transform(nodeRegions[nodeIdx].begin(), nodeRegions[nodeIdx].end(),
+                region_names.begin(),
                 [this](const int regIdx){ return settings.paramTetra[regIdx].regName; });
 
             n.d[Nodes::CURRENT].u = settings.getMagnetization(n.p, region_names);
@@ -300,14 +295,14 @@ public:
     /** Compute the maximum angle of the magnetization between two adjacent nodes. */
     double max_angle() const
         {
-        double min_dot_product = std::transform_reduce(EXEC_POL, edges.begin(), edges.end(), 1.0,
-                [](const double a, const double b){ return std::min(a, b); },
-                [this](const Edge &edge)
-                    {
-                    Eigen::Vector3d m1 = getNode_u(edge.first);
-                    Eigen::Vector3d m2 = getNode_u(edge.second);
-                    return m1.dot(m2);
-                    });
+        double min_dot_product = 1.0;
+        #pragma omp parallel for schedule(static) reduction(min:min_dot_product)
+        for (size_t k = 0; k < edges.size(); k++)
+            {
+            Eigen::Vector3d m1 = getNode_u(edges[k].first);
+            Eigen::Vector3d m2 = getNode_u(edges[k].second);
+            min_dot_product = std::min(min_dot_product, m1.dot(m2));
+            }
         return std::acos(min_dot_product);
         }
 

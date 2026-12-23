@@ -9,12 +9,13 @@ bool LinAlgebra::solve(const timing &t_prm)
     iter.reset();
 
     K.clear();
-    std::for_each(EXEC_POL, msh->magTet.begin(), msh->magTet.end(),
-                  [this](const int idx)
-                      {
-                      Tetra::Tet &my_elem = msh->tet[idx];
-                      buildMat<Tetra::N>(my_elem.ind, my_elem.Kp);
-                      });
+    const std::vector<int> &magTet = msh->magTet;
+    #pragma omp parallel for schedule(static)
+    for (size_t k = 0; k < magTet.size(); k++)
+        {
+        Tetra::Tet &my_elem = msh->tet[magTet[k]];
+        buildMat<Tetra::N>(my_elem.ind, my_elem.Kp);
+        }
 
     if (verbose)
         {

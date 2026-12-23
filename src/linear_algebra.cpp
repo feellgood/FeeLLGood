@@ -26,7 +26,7 @@ void LinAlgebra::buildInitGuess(std::vector<double> &G) const
 void LinAlgebra::prepareElements(const Eigen::Vector3d &Hext /**< [in] applied field */,
                                  const timing &t_prm /**< [in] */) const
     {
-    // it might be more efficient to build calc_Hext inside lambda of the for_each
+    // it might be more efficient to build calc_Hext inside the loop
     std::function<Eigen::Matrix<double,Nodes::DIM,Tetra::NPI>(void)> calc_Hext =
                   [&Hext](void)
                       {
@@ -35,33 +35,31 @@ void LinAlgebra::prepareElements(const Eigen::Vector3d &Hext /**< [in] applied f
                       return H;
                       };
 
-    std::for_each(EXEC_POL, msh->tet.begin(), msh->tet.end(),
-                  [this, &calc_Hext, &t_prm](Tetra::Tet &tet)
-                  {
-                  if (msh->isMagnetic(tet))
-                      { tet.integrales(paramTet[tet.idxPrm], t_prm, calc_Hext, idx_dir, DW_vz/gamma0,
-                                     absorb); }
-                  });
+    const std::vector<int> &magTet = msh->magTet;
+    #pragma omp parallel for schedule(static)
+    for (size_t k = 0; k < magTet.size(); k++)
+        {
+        Tetra::Tet &tet = msh->tet[magTet[k]];
+        tet.integrales(paramTet[tet.idxPrm], t_prm, calc_Hext, idx_dir, DW_vz/gamma0, absorb);
+        }
     }
 
 void LinAlgebra::prepareElements(const double A_Hext /**< [in] amplitude applied field (might be
                                                        time dependant)*/,
                                  const timing &t_prm /**< [in] */) const
     {
-    std::for_each(EXEC_POL, msh->tet.begin(), msh->tet.end(),
-                  [this, &A_Hext, &t_prm](Tetra::Tet &tet)
-                  {
-                  if (msh->isMagnetic(tet))
-                      {
-                      Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> sp_H = extSpaceField[tet.idx];
-                      std::function< Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> (void)> calc_Hext =
-                      [&sp_H, &A_Hext](void)
-                          {
-                          Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> H = A_Hext * sp_H;
-                          return H;
-                          };
-                      tet.integrales(paramTet[tet.idxPrm], t_prm, calc_Hext, idx_dir, DW_vz/gamma0,
-                                     absorb);
-                      }
-                  });
+    const std::vector<int> &magTet = msh->magTet;
+    #pragma omp parallel for schedule(static)
+    for (size_t k = 0; k < magTet.size(); k++)
+        {
+        Tetra::Tet &tet = msh->tet[magTet[k]];
+        Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> sp_H = extSpaceField[tet.idx];
+        std::function< Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> (void)> calc_Hext =
+        [&sp_H, &A_Hext](void)
+            {
+            Eigen::Matrix<double,Nodes::DIM,Tetra::NPI> H = A_Hext * sp_H;
+            return H;
+            };
+        tet.integrales(paramTet[tet.idxPrm], t_prm, calc_Hext, idx_dir, DW_vz/gamma0, absorb);
+        }
     }

@@ -49,14 +49,8 @@ const double BOHRS_MUB = CHARGE_ELECTRON * PLANCKS_HBAR / (2. * MASS_ELECTRON); 
 /** use of magnetization first order contribution to demagnetizing field */
 #cmakedefine01 FIRST_ORDER
 
-/** set execution policy */
+/** use a single thread, whatever the number of threads given in the settings */
 #cmakedefine01 ENABLE_SEQ
-
-#if ENABLE_SEQ
-    #define EXEC_POL std::execution::seq /**< sequential execution policy */
-#else
-    #define EXEC_POL std::execution::par /**< parallel execution policy */
-#endif
 
 /** do an extra orthonormalization of the (u0, ep, eq) basis in order to minimize the rounding
  * errors */

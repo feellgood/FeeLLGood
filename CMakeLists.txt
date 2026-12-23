@@ -71,24 +71,12 @@ message( STATUS "Single Gauss point integration: ONE_GAUSS_POINT = " ${ONE_GAUSS
 
 #===========================================================================
 # cmake . -DENABLE_SEQ=OFF
-# execution policy, by default it is parallel, sequential is for debug purpose.
-# when ENABLE_SEQ is ON, executable does not link to TBB
+# by default the execution is parallel (OpenMP), sequential is for debug purpose.
+# when ENABLE_SEQ is ON, a single thread is used, whatever nb_threads is in the settings
 #===========================================================================
 
-option(ENABLE_SEQ "Enable sequential execution policy" OFF)
-message( STATUS "Enable sequential execution policy: ENABLE_SEQ = " ${ENABLE_SEQ} )
-
-if(NOT ${ENABLE_SEQ})
-    find_package(TBB QUIET)
-    if(TBB_FOUND)
-        message(STATUS "Found TBB, parallel mode is active")
-        set(TBB_LINK TBB::tbb)
-    else()
-        message(STATUS "TBB NOT FOUND")
-        message(WARNING "sequential mode is active")
-        set(ENABLE_SEQ TRUE)
-    endif()
-endif()
+option(ENABLE_SEQ "Use a single thread" OFF)
+message( STATUS "Sequential execution: ENABLE_SEQ = " ${ENABLE_SEQ} )
 
 # Use the Intel MKL library if we can find it.
 # First, try find_package(), which should work on a oneAPI environment.

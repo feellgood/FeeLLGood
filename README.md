@@ -9,7 +9,7 @@ We recommand to use branch master, other branches are experimental or work in pr
 ### Dependencies
 
 * C++17 and the STL
-* [TBB][]
+* OpenMP (provided by the compiler)
 * [yaml-cpp][]
 * [ANN][] 1.1.2
 * [Duktape][] 2.7.0
@@ -31,7 +31,6 @@ Additional permission under GNU GPL version 3 section 7: If you modify this Prog
 The libraries used by feeLLGood are distributed under different licenses, and this is documented in their respective Web sites.
 
 [here]: https://feellgood.neel.cnrs.fr/
-[TBB]: https://www.threadingbuildingblocks.org/
 [yaml-cpp]: https://github.com/jbeder/yaml-cpp
 [ANN]: https://www.cs.umd.edu/~mount/ANN/
 [Duktape]: https://duktape.org/

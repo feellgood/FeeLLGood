@@ -1,4 +1,5 @@
 #include <iostream>
+#include <omp.h>
 #include <signal.h>
 #include <stdio.h>      // for perror()
 #include <stdlib.h>     // for getenv()
@@ -235,6 +236,9 @@ int main(int argc, char *argv[])
     // settings are in seconds, LLG is solved in reduced time tau = gamma0 t
     timing t_prm = timing(gamma0 * mySettings.tf, gamma0 * mySettings.dt_min,
                           gamma0 * mySettings.dt_max);
+    if (ENABLE_SEQ)
+        { mySettings.scalfmmNbTh = 1; }
+    omp_set_num_threads(mySettings.scalfmmNbTh);  // for all the parallel loops
     Fem fem = Fem(mySettings, t_prm);
 
     if (mySettings.verbose)

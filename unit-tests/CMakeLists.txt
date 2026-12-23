@@ -2,7 +2,6 @@ PROJECT (feellgood CXX)
 message(STATUS " *** unit test cmaking *** ")
 find_package(Boost CONFIG COMPONENTS unit_test_framework REQUIRED)
 find_package(OpenMP REQUIRED)
-find_package(TBB REQUIRED)
 find_package(Eigen3 5.0 QUIET NO_MODULE)
 if(NOT Eigen3_FOUND)
     find_package(Eigen3 3.4 REQUIRED NO_MODULE)
@@ -23,7 +22,7 @@ include_directories (${CMAKE_SOURCE_DIR}/src ${Boost_INCLUDE_DIRS} ${GMSH_INC})
 
 set( BOOST_TEST_LOG_LEVEL "all" )
 
-add_definitions ( -DBOOST_TEST_DYN_LINK -DTBB_SUPPRESS_DEPRECATED_MESSAGES )
+add_definitions ( -DBOOST_TEST_DYN_LINK )
 #add_compile_options( -fsanitize=leak )
 #add_link_options( -fsanitize=leak )
 
@@ -108,76 +107,75 @@ target_link_libraries(test_ut_legendre
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_fmm
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
     OpenMP::OpenMP_CXX
-    TBB::tbb
     )
 
 target_link_libraries(test_ut_element
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_tetra
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_tet_spinAccumulation
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_thiele
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_anisotropy
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_tet_lumping
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_DMI
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_tet_charges
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 target_link_libraries(test_ut_energy
     ${Boost_FILESYSTEM_LIBRARY}
     ${Boost_SYSTEM_LIBRARY}
     ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-    TBB::tbb
+    OpenMP::OpenMP_CXX
     )
 
 if (MKL_FOUND)
@@ -210,14 +208,14 @@ target_link_libraries(test_ut_algebra_bicg
   ${Boost_FILESYSTEM_LIBRARY}
   ${Boost_SYSTEM_LIBRARY}
   ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-  TBB::tbb
+  OpenMP::OpenMP_CXX
   )
 
 target_link_libraries(test_ut_algebra
         ${Boost_FILESYSTEM_LIBRARY}
         ${Boost_SYSTEM_LIBRARY}
         ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-        TBB::tbb
+        OpenMP::OpenMP_CXX
         )
 
 #target_compile_options(test_ut_OMP_solver PUBLIC -fsanitize=leak )
@@ -274,14 +272,14 @@ target_link_libraries(test_ut_triangle
   ${Boost_FILESYSTEM_LIBRARY}
   ${Boost_SYSTEM_LIBRARY}
   ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-  TBB::tbb
+  OpenMP::OpenMP_CXX
   )
 
 target_link_libraries(test_ut_tri_charges
   ${Boost_FILESYSTEM_LIBRARY}
   ${Boost_SYSTEM_LIBRARY}
   ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-  TBB::tbb
+  OpenMP::OpenMP_CXX
   )
 
 #target_compile_options(test_ut_tiny PUBLIC -fsanitize=leak )
@@ -298,7 +296,7 @@ target_link_libraries(test_ut_time_int
   ${Boost_FILESYSTEM_LIBRARY}
   ${Boost_SYSTEM_LIBRARY}
   ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}
-  TBB::tbb
+  OpenMP::OpenMP_CXX
   )
 
 #target_compile_options(test_ut_log-stats PUBLIC -fsanitize=leak )
@@ -312,7 +310,7 @@ target_link_libraries(test_ut_readMesh
   ${GMSH_LIB}
   yaml-cpp
   duktape
-  TBB::tbb
+  OpenMP::OpenMP_CXX
   )
 
 # setarch --addr-no-randomize ./test_ut_* to disable ASLR to avoid -fsanitize=leak to bug
